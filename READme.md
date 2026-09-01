@@ -23,15 +23,16 @@
 <br/>
 
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688?style=for-the-badge&logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react&logoColor=black)
 ![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=for-the-badge&logo=vite&logoColor=white)
 ![TailwindCSS](https://img.shields.io/badge/Tailwind-3-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-1.5-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)
 
 <br/>
 
-![Status](https://img.shields.io/badge/Status-Phase%201%20Complete-6c63ff?style=for-the-badge)
-![Phase](https://img.shields.io/badge/Phases-1%20of%204-10b981?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-Phase%202%20Complete-6c63ff?style=for-the-badge)
+![Phase](https://img.shields.io/badge/Phases-2%20of%204-10b981?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)
 ![Platform](https://img.shields.io/badge/Platform-Web-e2e8f0?style=for-the-badge)
 
@@ -49,28 +50,28 @@
 
 - [What is Research Buddy?](#-what-is-research-buddy)
 - [Roadmap — 4 Phases](#-roadmap--4-phases)
-- [Phase 1 — What's Built](#-phase-1--whats-built-now)
+- [Phase 1 — What's Built](#-phase-1--whats-built)
+- [Phase 2 — What's Built](#-phase-2--whats-built)
 - [Architecture](#-architecture)
 - [Tech Stack](#-tech-stack)
 - [File Structure](#-file-structure)
 - [Getting Started](#-getting-started)
 - [API Reference](#-api-reference)
-- [Design System](#-design-system)
 - [Built By](#-built-by)
 
 ---
 
 ## 🔬 What is Research Buddy?
 
-Research Buddy is a **full-stack AI assistant** for university students that makes dense academic papers accessible. Paste in a paper — get back a plain-English summary, the key topics, and a chat interface to ask specific questions, all grounded in the actual paper text.
+Research Buddy is a **full-stack AI assistant** for university students that makes dense academic papers accessible. Upload a paper — get back a plain-English summary, top keywords per section, reading statistics, and (in Phase 3) a chat interface to ask specific questions — all grounded in the actual paper text.
 
 ```
    Without Research Buddy                  With Research Buddy
 ────────────────────────────          ────────────────────────────
   📄 46-page PDF paper       ──►       📊 Auto-summary in seconds
-  😵 3 hours reading                   🏷️ Top keywords extracted
-  🤔 Still confused                    💬 "What is the proposed method?"
-  📝 Patchy notes                      ✅ Direct answer with citations
+  😵 3 hours reading                   🏷️ TF-IDF keywords per section
+  🤔 Still confused                    📈 Word count, reading time
+  📝 Patchy notes                      💬 (Phase 3) Ask questions, get answers
 ```
 
 ---
@@ -82,16 +83,17 @@ Research Buddy is a **full-stack AI assistant** for university students that mak
 │                     RESEARCH BUDDY ROADMAP                          │
 ├──────────────┬──────────────┬──────────────┬────────────────────────┤
 │   PHASE 1    │   PHASE 2    │   PHASE 3    │       PHASE 4          │
-│  ✅ DONE     │  🔜 NEXT     │  🔜 SOON     │      🔜 FUTURE       │
+│  ✅ DONE     │  ✅ DONE     │  🔜 NEXT     │      🔜 FUTURE         │
 ├──────────────┼──────────────┼──────────────┼────────────────────────┤
 │              │              │              │                        │
-│  PDF Upload  │  TF-IDF      │  RAG Q&A     │  Paper History         │
-│  Text Extract│  Keywords    │  Claude API  │  Multi-paper search    │
-│  Metadata    │  AI Summary  │  Vector DB   │  Citation graph        │
-│  Dark UI     │  Keyword UI  │  Chat UI     │  Export to notes       │
-│              │              │              │                        │
+│  PDF Upload  │  TF-IDF      │  RAG         │  Paper History         │
+│  Text Extract│  Keywords    │  Gemini API  │  Multi-paper search    │
+│  Metadata    │  Structured  │  Vector DB   │  Citation graph        │
+│  Dark UI     │  Summary     │  Chat UI     │  Export to notes       │
+│              │  Stats Bar   │              │                        │
+│              │  Keyword UI  │              │                        │
 ├──────────────┴──────────────┴──────────────┴────────────────────────┤
-│  Progress: ████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  25%                   │
+│  Progress: ████████░░░░░░░░░░░░░░░░░░░░░░░  50%                     │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -104,146 +106,118 @@ Research Buddy is a **full-stack AI assistant** for university students that mak
 
 ---
 
+## ✅ Phase 1 — What's Built
 
-### Screenshots (UI States)
+- **PDF Upload** — drag-and-drop or click to select; validated client-side and server-side
+- **Text Extraction** — PyMuPDF reads every page and returns full Unicode text
+- **Metadata** — filename, page count, word count, title guess (first line of text)
+- **Text Preview** — first 5,000 characters shown in a monospace panel
+- **Dark Dashboard** — sidebar, upload zone, paper card, all states (idle / uploading / success / error)
+
+---
+
+## ✅ Phase 2 — What's Built
+
+Phase 2 adds the **ML intelligence layer** — the app now understands what a paper is *about*, not just its raw text. No LLM is used; everything runs locally using classical ML techniques.
+
+### New features at a glance
+
+| Feature | Description |
+|---------|-------------|
+| **Section Splitting** | Regex detects Abstract, Introduction, Methodology, Results, Conclusion headers automatically. Falls back to 5 equal chunks if no headers found. |
+| **TF-IDF Keywords** | Top 8 keywords extracted per section using `TfidfVectorizer` with bigram support. Sentences used as mini-corpus so IDF stays meaningful within a single section. |
+| **Structured Summary** | 5-field heuristic summary: Problem Statement, Methodology, Key Results, Limitations, Future Work — extracted from section text and keyword-scanned sentences. |
+| **Stats Bar** | Word count, sections found, reading time (÷200 wpm), total keywords — displayed as 4 stat cards. |
+
+
+### Two sequential API calls
+
+`/upload` (Phase 1) and `/analyze` (Phase 2) are called back-to-back, not merged. This means Phase 1 panels appear immediately while the ML pipeline loads in the background — the user is never staring at a blank screen.
 
 ```
+User drops PDF
+     │
+     ├──► POST /api/upload  ──► Phase 1 panels appear instantly 
+     │
+     └──► POST /api/analyze ──► "Running TF-IDF…" spinner
+                                Phase 2 panels fade + slide in when ready ✨
 ```
 
 ---
 
 ## 🏗️ Architecture
 
-### System Architecture — Phase 1
+### System Architecture — Phase 2
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
 │                        BROWSER (Port 5173)                          │
 │                                                                     │
-│   ┌─────────────────────────────────────────────────────────────┐   │
-│   │                    React Application                        │   │
-│   │                                                             │   │
-│   │   ┌──────────┐   ┌──────────────────────────────────────┐   │   │
-│   │   │ Sidebar  │   │           Dashboard Page             │   │   │
-│   │   │          │   │                                      │   │   │
-│   │   │ Nav links│   │  ┌────────────┐  ┌────────────────┐  │   │   │
-│   │   │ Phase bar│   │  │ UploadZone │  │   PaperCard    │  │   │   │
-│   │   └──────────┘   │  │            │  │                │  │   │   │
-│   │                  │  │ drag & drop│  │ filename       │  │   │   │
-│   │                  │  │ FormData   │  │ page count     │  │   │   │
-│   │                  │  │ Axios POST │  │ word count     │  │   │   │
-│   │                  │  └────────────┘  └────────────────┘  │   │   │
-│   │                  └──────────────────────────────────────┘   │   │
-│   └─────────────────────────────────────────────────────────────┘   │
-│                              │                                      │
-│                    POST /api/upload                                 │
-│                    (multipart/form-data)                            │
+│  ┌───────────┐  ┌──────────────────────────────────────────────┐    │
+│  │  Sidebar  │  │              Dashboard Page                  │    │
+│  │           │  │                                              │    │
+│  │ Nav links │  │  UploadZone ──► POST /api/upload             │    │
+│  │ Phase bar │  │             └──► POST /api/analyze           │    │
+│  └───────────┘  │                                              │    │
+│                 │  ── Phase 1 results ──────────────────────   │    │
+│                 │  PaperCard · Text Preview · Stats row        │    │
+│                 │                                              │    │
+│                 │  ── ML Analysis · Phase 2 ────────────────   │    │
+│                 │  StatsBar · KeywordsPanel · SummaryPanel     │    │
+│                 └──────────────────────────────────────────────┘    │
 └──────────────────────────────│──────────────────────────────────────┘
-                               │
-                    ┌──────────▼──────────┐
-                    │   Vite Dev Proxy    │
-                    │  /api/* → :8000/*   │
-                    │  (strips /api)      │
-                    └──────────┬──────────┘
-                               │
-                    POST /upload
                                │
 ┌──────────────────────────────▼──────────────────────────────────────┐
 │                     FASTAPI SERVER (Port 8000)                      │
 │                                                                     │
-│   ┌─────────────────────────────────────────────────────────────┐   │
-│   │                       main.py                               │   │
-│   │                                                             │   │
-│   │   GET  /          ──►  {"status": "ok", ...}                │   │
-│   │                                                             │   │
-│   │   POST /upload    ──►  1. Validate file type                │   │
-│   │                        2. Read bytes into memory            │   │
-│   │                        3. Wrap in io.BytesIO                │   │
-│   │                        4. fitz.open(stream=...)             │   │
-│   │                           │                                 │   │
-│   │                      ┌────▼─────────────────┐               │   │
-│   │                      │   PyMuPDF (fitz)      │              │   │
-│   │                      │                       │              │   │
-│   │                      │  for page in doc:     │              │   │
-│   │                      │    page.get_text()    │              │   │
-│   │                      │                       │              │   │
-│   │                      │  Returns Unicode text │              │   │
-│   │                      └────┬─────────────────┘               │   │
-│   │                           │                                 │   │
-│   │                        5. clean_text()                      │   │
-│   │                        6. count words/pages                 │   │
-│   │                        7. guess_title()                     │   │
-│   │                        8. Return JSON ◄───────────────────────┤ │
-│   └─────────────────────────────────────────────────────────────┘   │
+│  main.py                                                            │
+│  ├── GET  /           health check                                  │
+│  ├── POST /upload     PyMuPDF → Phase 1                             │
+│  └── POST /analyze    PyMuPDF → nlp_utils pipeline → Phase 2        │
+│                                    │                                │
+│              ┌─────────────────────▼──────────────────┐             │
+│              │            nlp_utils.py                │             │
+│              │  split_into_sections()                 │             │
+│              │  extract_keywords_tfidf()  ← sklearn   │             │
+│              │  generate_structured_summary()         │             │
+│              │  compute_stats()                       │             │
+│              └────────────────────────────────────────┘             │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-### Data Flow — Upload to Display
+### Full Phase 2 Data Flow
 
 ```
-  User drops PDF
-       │
-       ▼
-  Browser File API
-  (e.dataTransfer.files[0])
-       │
-       ▼
-  UploadZone validates
-  ├─ file.type === "application/pdf"  ✓
-  └─ file.name.endsWith(".pdf")       ✓
-       │
-       ▼
-  FormData.append("file", pdfFile)
-       │
-       ▼
-  axios.post("/api/upload", formData)
-       │
-       ▼  [Vite proxy rewrites to localhost:8000/upload]
-       │
-       ▼
-  FastAPI receives UploadFile
-       │
-       ▼
-  await file.read() → raw bytes
-       │
-       ▼
-  io.BytesIO(bytes) → in-memory stream
-       │
-       ▼
-  fitz.open(stream=stream, filetype="pdf")
-       │
-       ├─► page_count = len(doc)
-       │
-       └─► for each page → page.get_text() → join all pages
-                │
-                ▼
-           clean_text()
-           ├─ remove soft hyphens
-           ├─ collapse newlines
-           └─ collapse whitespace
-                │
-                ▼
-           word_count = len(text.split())
-           title_guess = first line[:120]
-                │
-                ▼
-           return JSON {
-             filename, title_guess,
-             page_count, word_count,
-             raw_text (2000 chars),
-             full_text (complete)
-           }
-                │
-                ▼  [Axios receives response.data]
-                │
-                ▼
-           setPaperData(response.data)
-           setUploadState("success")
-                │
-                ▼
-           React re-renders →
-           PaperCard + text preview
-           fade in with animation ✨
+PDF bytes
+    │
+    ▼
+extract_text_from_pdf()     ← PyMuPDF
+    │
+    ▼
+split_into_sections()       ← 5 equal chunks
+    │                          
+    │
+    ├──► extract_keywords_tfidf()
+    │         section text → split into sentences
+    │         sentences → TfidfVectorizer(stop_words, ngram_range=(1,2))
+    │         fit_transform → score matrix → np.sum → argsort → top 8
+    │
+    ├──► generate_structured_summary()
+    │         problem_statement  
+    │         methodology                       
+    │         key_results                           
+    │         limitations        
+    │         future_work        
+    │
+    └──► compute_stats()
+              word_count, section_count, reading_time (÷200 wpm), char_count
+                  │
+                  ▼
+             /analyze returns JSON
+                  │
+        ┌─────────┼──────────┐
+        ▼         ▼          ▼
+    StatsBar  KeywordsPanel  SummaryPanel
 ```
 
 ---
@@ -253,13 +227,15 @@ Research Buddy is a **full-stack AI assistant** for university students that mak
 | Layer | Technology | Version | Why This Choice |
 |-------|-----------|---------|-----------------|
 | 🐍 Language | Python | 3.11+ | Fastest CPython, best error messages, rich AI ecosystem |
-| ⚡ API Framework | FastAPI | 0.115 | Async-native, auto-validation, auto-docs at `/docs` |
-| 🚀 ASGI Server | Uvicorn | 0.32 | Production-grade async server, `--reload` for dev |
+| ⚡ API Framework | FastAPI | 0.111 | Async-native, auto-validation, auto-docs at `/docs` |
+| 🚀 ASGI Server | Uvicorn | 0.29 | Production-grade async server, `--reload` for dev |
 | 📄 PDF Parser | PyMuPDF (fitz) | 1.24 | Fastest + most accurate — used in production PDF viewers |
-| 📦 File Parsing | python-multipart | 0.0.17 | Required by FastAPI to parse file upload form data |
+| 🧠 ML / NLP | scikit-learn | 1.5 | `TfidfVectorizer` — battle-tested keyword extraction, no LLM cost |
+| 🔢 Numerics | numpy | 1.26 | Score aggregation from sparse TF-IDF matrix (`np.asarray`, `argsort`) |
+| 📦 File Parsing | python-multipart | 0.0.9 | Required by FastAPI to parse multipart/form-data uploads |
 | ⚛️ UI Framework | React | 18 | Component model, massive ecosystem, industry standard |
 | ⚡ Build Tool | Vite | 5 | Sub-second HMR, proxy config, replaces deprecated CRA |
-| 🎨 CSS Framework | TailwindCSS | 4 | Utility-first, co-located styles, zero runtime overhead |
+| 🎨 CSS Framework | TailwindCSS | 3 | Utility-first, co-located styles, zero runtime overhead |
 | 🌐 HTTP Client | Axios | 1.7 | Clean API, `FormData` support, better errors than `fetch` |
 | 🗺️ Router | React Router DOM | 6 | Industry-standard client routing, hooks-based API |
 
@@ -270,31 +246,35 @@ Research Buddy is a **full-stack AI assistant** for university students that mak
 ```
 research-buddy/
 │
-├── 📄 .gitignore                  ← Git exclusion rules (root level)
-├── 📄 README.md                   ← This file
+├── 📄 .gitignore
+├── 📄 README.md
 │
 ├── 🐍 backend/
-│   ├── main.py                    ← FastAPI app (2 endpoints, ~120 lines)
-│   └── requirements.txt           ← Pinned Python dependencies
+│   ├── main.py           ← FastAPI: GET /, POST /upload, POST /analyze
+│   ├── nlp_utils.py      ← [NEW Phase 2] All NLP/ML logic
+│   └── requirements.txt  ← [UPDATED Phase 2] Added scikit-learn + numpy
 │
 └── ⚛️  frontend/
-    ├── index.html                 ← App shell, loads Inter font, dark bg
-    ├── vite.config.js             ← Vite + Tailwind plugin + API proxy
-    ├── tailwind.config.js         ← Custom dark theme colors & animations
-    ├── package.json               ← npm dependencies
+    ├── index.html
+    ├── vite.config.js
+    ├── tailwind.config.js
+    ├── package.json
     │
     └── src/
-        ├── main.jsx               ← React entry point (mounts App)
-        ├── App.jsx                ← Router config, top-level layout
-        ├── index.css              ← Global styles, scrollbar, CSS vars
+        ├── main.jsx
+        ├── App.jsx
+        ├── index.css
         │
         ├── pages/
-        │   └── Dashboard.jsx      ← Main page — upload + results display
+        │   └── Dashboard.jsx      ← [MODIFIED Phase 2] Calls /analyze, renders new panels
         │
         └── components/
-            ├── Sidebar.jsx        ← Left nav panel with phase progress
-            ├── UploadZone.jsx     ← Drag-and-drop upload (all states)
-            └── PaperCard.jsx      ← Metadata card (pages, words, title)
+            ├── Sidebar.jsx        ← unchanged
+            ├── UploadZone.jsx     ← unchanged
+            ├── PaperCard.jsx      ← unchanged
+            ├── StatsBar.jsx       ← [NEW Phase 2] 4-stat card row
+            ├── KeywordsPanel.jsx  ← [NEW Phase 2] TF-IDF keyword chips by section
+            └── SummaryPanel.jsx   ← [NEW Phase 2] 5-field expandable accordion
 ```
 
 ---
@@ -304,165 +284,169 @@ research-buddy/
 ### Prerequisites
 
 ```bash
-# Check Python version (3.11+ required)
-python --version
-
-# Check Node version (18+ required)
-node --version
+python --version   # 3.11+ required
+node --version     # 18+ required
 npm --version
 ```
 
-### 1 — Clone & Set Up
+### 1 — Clone
 
 ```bash
 git clone https://github.com/your-username/research-buddy.git
 cd research-buddy
 ```
 
-### 2 — Backend Setup
+### 2 — Backend
 
 ```bash
-# Navigate to backend
 cd backend
-
-# Create a Python virtual environment
 python -m venv venv
-
-# Activate it
-source venv/bin/activate        # macOS / Linux
-# venv\Scripts\activate         # Windows
-
-# Install all dependencies
+source venv/bin/activate      # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-
-# Start the FastAPI server
 uvicorn main:app --reload --port 8000
 ```
 
-You should see:
-```
-INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
-INFO:     Started reloader process
-```
+✅ Confirm: `http://localhost:8000/docs` should show 3 endpoints (GET /, POST /upload, POST /analyze).
 
-✅ Test the API: open http://localhost:8000/docs in your browser.
+### 3 — Frontend
 
-### 3 — Frontend Setup
-
-Open a **second terminal**:
+Open a second terminal:
 
 ```bash
-# Navigate to frontend
 cd frontend
-
-# Install npm packages
 npm install
-
-# Start the Vite dev server
 npm run dev
 ```
 
-You should see:
-```
-  VITE v5.x.x  ready in 300ms
+### 4 — Use the App
 
-  ➜  Local:   http://localhost:5173/
-  ➜  Network: use --host to expose
-```
+🌐 Open **http://localhost:5173** and upload any academic PDF.
 
-### 4 — Open the App
-
-🌐 Navigate to **http://localhost:5173**
-
-Upload any PDF research paper — the extracted text and metadata will appear on screen within seconds.
+- Phase 1 results appear immediately
+- Phase 2 ML analysis loads in the background and fades in below the divider
 
 ---
 
 ## 📡 API Reference
 
 ### `GET /`
-Health check — confirms the backend is alive.
+Health check.
 
-**Response:**
 ```json
-{
-  "status": "ok",
-  "message": "Research Buddy API is running"
-}
+{ "message": "Research Buddy API is running", "version": "2.0" }
 ```
 
 ---
 
 ### `POST /upload`
-Accepts a PDF file, extracts text and metadata using PyMuPDF.
+Extract raw text and metadata from a PDF. Phase 1 — unchanged.
 
-**Request:** `multipart/form-data` with field `file` containing the PDF.
+**Request:** `multipart/form-data`, field name `file`.
 
-**Response:**
 ```json
 {
   "status": "success",
-  "filename": "attention_is_all_you_need.pdf",
+  "filename": "paper.pdf",
   "title_guess": "Attention Is All You Need",
   "page_count": 15,
   "word_count": 9241,
-  "raw_text": "Attention Is All You Need\nAbstract. The dominant sequence...",
-  "full_text": "< complete extracted text of all pages >"
+  "raw_text": "first 5000 chars...",
+  "full_text": "complete text..."
 }
 ```
 
-**Error responses:**
+| Code | Reason |
+|------|--------|
+| `400` | Not a PDF |
+| `422` | Corrupt or unparseable file |
+
+---
+
+### `POST /analyze` ⭐ New in Phase 2
+Full ML pipeline — sections, keywords, summary, stats.
+
+**Request:** `multipart/form-data`, field name `file`.
+
+```json
+{
+  "filename": "paper.pdf",
+  "status": "success",
+  "stats": {
+    "word_count": 9241,
+    "section_count": 5,
+    "reading_time_minutes": 46,
+    "char_count": 58302
+  },
+  "sections": {
+    "abstract":     "The dominant sequence transduction models...",
+    "introduction": "Recurrent neural networks, long short-term memory...",
+    "methodology":  "Most competitive neural sequence transduction models...",
+    "results":      "We trained on the standard WMT 2014 dataset...",
+    "conclusion":   "In this work, we presented the Transformer..."
+  },
+  "keywords": {
+    "abstract":     ["attention mechanism", "sequence transduction", "encoder decoder"],
+    "introduction": ["recurrent neural", "sequential computation", "long-term dependency"],
+    "methodology":  ["multi-head attention", "positional encoding", "query key value"],
+    "results":      ["bleu score", "english german", "training cost"],
+    "conclusion":   ["attention based", "future work", "machine translation"]
+  },
+  "summary": {
+    "problem_statement": "The dominant sequence transduction models are based on complex recurrent...",
+    "methodology":       "The Transformer follows an encoder-decoder structure using stacked self-attention...",
+    "key_results":       "On WMT 2014 English-to-German, the big transformer outperforms all previous models...",
+    "limitations":       "Not explicitly stated in this paper.",
+    "future_work":       "We plan to apply the Transformer to other tasks beyond machine translation..."
+  }
+}
+```
 
 | Code | Reason |
 |------|--------|
-| `400` | Uploaded file is not a PDF (wrong MIME type) |
-| `422` | File is corrupt or cannot be parsed by PyMuPDF |
-
+| `400` | Not a PDF |
+| `500` | Analysis failed — paper may be scanned/image-only, too short, or corrupt |
 
 ---
 
-## 📋 .gitignore Placement Guide
+## 📋 .gitignore Reference
 
 ```
 research-buddy/
-├── .gitignore     ← ✅ Place HERE (project root — covers both backend & frontend)
-├── backend/
-└── frontend/
+├── .gitignore     ← place at root — covers both backend & frontend
 ```
-
-**What it ignores and why:**
 
 | Pattern | Reason |
 |---------|--------|
-| `venv/` | Python virtual environment — gigabytes, rebuilt by each developer |
-| `__pycache__/` | Python bytecode — auto-generated, not source code |
-| `.env` | Environment variables — contains secrets and API keys |
-| `node_modules/` | npm packages — hundreds of MB, restored via `npm install` |
-| `frontend/dist/` | Vite build output — generated artifact, not source |
-| `*.pdf` | Uploaded user files — user data should never be in git |
-| `.DS_Store` | macOS Finder metadata — machine-specific noise |
-| `chroma_db/` | Phase 3+ vector database — large binary files |
+| `venv/` | Python virtual environment — rebuilt per developer |
+| `__pycache__/` | Auto-generated bytecode |
+| `.env` | Secrets and API keys |
+| `node_modules/` | npm packages — restored via `npm install` |
+| `frontend/dist/` | Vite build output |
+| `*.pdf` | User-uploaded files — never commit user data |
+| `.DS_Store` | macOS metadata |
+| `chroma_db/` | Phase 3 vector database — large binary files |
 
 ---
 
-## 🔮 What's Coming in Phase 2
+## 🔮 What's Coming in Phase 3
 
 ```
-Phase 2 will add:
+Phase 3 will add:
 
-  🏷️  TF-IDF Keyword Extraction
-      └─ scikit-learn TfidfVectorizer on the full_text
-      └─ Top 10 keywords returned as chips in the UI
-      └─ New endpoint: POST /keywords
+  💬  RAG Q&A Chat Interface
+      └─ Ask questions directly about the uploaded paper
+      └─ Answers grounded in actual paper text (no hallucination)
+      └─ New endpoint: POST /chat
 
-  🤖  AI Summary (Claude API)
-      └─ Send full_text to Claude claude-sonnet-4-6
-      └─ Structured output: Abstract, Method, Results, Conclusion
-      └─ New endpoint: POST /summarise
+  🗂️  ChromaDB Vector Store
+      └─ Paper text chunked into overlapping segments
+      └─ Each chunk embedded using sentence-transformers
+      └─ Stored locally in ChromaDB for semantic search
 
-  🃏  Summary Card UI
-      └─ Expandable sections per summary block
-      └─ Keyword chips with frequency scores
+  🔍  Retrieval-Augmented Generation
+      └─ Question → embedding → top-k relevant chunks retrieved
+      └─ Chunks + question → Claude API → grounded answer
+      └─ Citations show which section the answer came from
 ```
 
 ---
@@ -474,12 +458,21 @@ Phase 2 will add:
 ### 💜 Built By
 
 ```
+<<<<<<< HEAD
                                                    ██████╗ ██╗██╗   ██╗██╗   ██╗ █████╗ 
                                                    ██╔══██╗██║██║   ██║╚██╗ ██╔╝██╔══██╗
                                                    ██║  ██║██║██║   ██║ ╚████╔╝ ███████║
                                                    ██║  ██║██║╚██╗ ██╔╝  ╚██╔╝  ██╔══██║
                                                    ██████╔╝██║ ╚████╔╝    ██║   ██║  ██║
                                                    ╚═════╝ ╚═╝  ╚═══╝     ╚═╝   ╚═╝  ╚═╝
+=======
+                                                                 ██████╗ ██╗██╗   ██╗██╗   ██╗ █████╗ 
+                                                                 ██╔══██╗██║██║   ██║╚██╗ ██╔╝██╔══██╗
+                                                                 ██║  ██║██║██║   ██║ ╚████╔╝ ███████║
+                                                                 ██║  ██║██║╚██╗ ██╔╝  ╚██╔╝  ██╔══██║
+                                                                 ██████╔╝██║ ╚████╔╝    ██║   ██║  ██║
+                                                                 ╚═════╝ ╚═╝  ╚═══╝     ╚═╝   ╚═╝  ╚═╝
+>>>>>>> 4843d86 (update readme for phase 2)
 ```
 BTech CSE · Netaji Subhas University Of Technology, Delhi
 
