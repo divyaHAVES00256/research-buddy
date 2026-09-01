@@ -82,7 +82,7 @@ Research Buddy is a **full-stack AI assistant** for university students that mak
 |-------|---------|--------|------------|
 | **1** | PDF upload, text extraction, dark dashboard | ✅ Complete | FastAPI, pdfplumber, React, Tailwind |
 | **2** | TF-IDF keyword extraction, structured summary, stats | ✅ Complete | scikit-learn, NLTK |
-| **3** | RAG Q&A — ask natural language questions about the paper | ✅ Complete | ChromaDB, sentence-transformers, Gemini 1.5 Flash |
+| **3** | RAG Q&A — ask natural language questions about the paper | ✅ Complete | ChromaDB, sentence-transformers, Gemini 2.5 Flash |
 | **4** | Paper history, user auth, streaming, deployment | 🔜 Next | PostgreSQL, JWT, Vercel, Railway |
 
 ---
@@ -96,15 +96,12 @@ The foundation layer. Handles everything from the moment a user drops a file to 
 | **PDF Upload** | Drag-and-drop or click to select; validated client-side (type check) and server-side (text extractability) |
 | **Text Extraction** | pdfplumber reads every page and returns full Unicode text |
 | **Metadata** | Filename, word count, character count returned immediately |
-| **Dark Dashboard** | Sidebar, upload zone, paper card — idle / uploading / success / error states all handled |
-
-The upload flow is intentionally split into two sequential API calls (`/upload` then `/analyze`) so Phase 1 panels appear immediately while the heavier ML pipeline loads in the background — the user is never staring at a blank screen.
 
 ---
 
 ## ✅ Phase 2 — ML Analysis
 
-The intelligence layer. Everything runs locally using classical ML — no LLM, no API cost, no rate limits.
+The intelligence layer. Everything runs locally using classical ML.
 
 | Feature | Description |
 |---------|-------------|
@@ -138,12 +135,8 @@ POST /ask
     ├── Embed question with the same model → 384-d vector
     ├── ChromaDB cosine similarity search → top 4 most relevant chunks
     ├── RAG prompt: "Answer ONLY from the context below..."
-    └── Gemini 1.5 Flash → grounded answer → chat bubble + collapsible sources
+    └── Gemini 2.5 Flash → grounded answer → chat bubble + collapsible sources
 ```
-
-### Why RAG prevents hallucination
-
-Without RAG, if you ask an LLM "What F1 score did the model achieve?", it guesses from training data and may invent a number. With RAG, the model reads the actual number from the actual paper. If the answer isn't in the retrieved chunks, it says so rather than fabricating one — because the prompt explicitly constrains it to the provided context.
 
 | Feature | Description |
 |---------|-------------|
@@ -329,8 +322,6 @@ Extracts text and metadata from a PDF. Phase 1.
 ### `POST /analyze`
 Full ML pipeline — section splitting, TF-IDF keywords, structured summary, stats. Phase 2.
 
-**Request:** `multipart/form-data`, field `file`
-
 ```json
 {
   "filename": "paper.pdf",
@@ -348,9 +339,7 @@ Full ML pipeline — section splitting, TF-IDF keywords, structured summary, sta
 ```
 
 ### `POST /index` 
-Chunks the paper, embeds each chunk with `all-MiniLM-L6-v2`, stores in ChromaDB.
-
-**Request:** `multipart/form-data`, fields `paper_id` (string) + `file`
+Chunks the paper, embeds each chunk with `all-MiniLM-L6-v2`, stores in ChromaDB. Phase 3.
 
 ```json
 {
@@ -362,14 +351,8 @@ Chunks the paper, embeds each chunk with `all-MiniLM-L6-v2`, stores in ChromaDB.
 ```
 
 ### `POST /ask` 
-Embeds the question, retrieves the top-4 similar chunks, calls Gemini to generate a grounded answer.
+Embeds the question, retrieves the top-4 similar chunks, calls Gemini to generate a grounded answer. Phase 3.
 
-**Request:** `application/json`
-```json
-{ "paper_id": "attention_is_all_you_need", "question": "What dataset was used?" }
-```
-
-**Response:**
 ```json
 {
   "question": "What dataset was used?",
@@ -404,12 +387,12 @@ Embeds the question, retrieves the top-4 similar chunks, calls Gemini to generat
 ### 💜 Built By
 
 ```
-                                                   ██████╗ ██╗██╗   ██╗██╗   ██╗ █████╗ 
-                                                   ██╔══██╗██║██║   ██║╚██╗ ██╔╝██╔══██╗
-                                                   ██║  ██║██║██║   ██║ ╚████╔╝ ███████║
-                                                   ██║  ██║██║╚██╗ ██╔╝  ╚██╔╝  ██╔══██║
-                                                   ██████╔╝██║ ╚████╔╝    ██║   ██║  ██║
-                                                   ╚═════╝ ╚═╝  ╚═══╝     ╚═╝   ╚═╝  ╚═╝
+                                            ██████╗ ██╗██╗   ██╗██╗   ██╗ █████╗ 
+                                            ██╔══██╗██║██║   ██║╚██╗ ██╔╝██╔══██╗
+                                            ██║  ██║██║██║   ██║ ╚████╔╝ ███████║
+                                            ██║  ██║██║╚██╗ ██╔╝  ╚██╔╝  ██╔══██║
+                                            ██████╔╝██║ ╚████╔╝    ██║   ██║  ██║
+                                            ╚═════╝ ╚═╝  ╚═══╝     ╚═╝   ╚═╝  ╚═╝
 ```
 BTech CSE · Netaji Subhas University Of Technology, Delhi
 
