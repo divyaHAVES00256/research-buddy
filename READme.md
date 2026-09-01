@@ -98,8 +98,8 @@ Research Buddy is a **full-stack AI assistant** for university students that mak
 | Phase | Feature | Status | Tech Added |
 |-------|---------|--------|------------|
 | **1** | PDF upload, text extraction, dark dashboard | ✅ Complete | FastAPI, PyMuPDF, React, Tailwind |
-| **2** | TF-IDF keyword extraction, AI summarisation | 🔜 Next | scikit-learn, Claude API |
-| **3** | RAG Q&A — ask questions about the paper | 🔜 Soon | ChromaDB, sentence-transformers |
+| **2** | TF-IDF keyword extraction, AI summarisation | ✅ Complete | scikit-learn, Claude API |
+| **3** | RAG Q&A — ask questions about the paper | ✅ Complete | ChromaDB, sentence-transformers |
 | **4** | Paper history, multi-doc search, export | 🔜 Future | SQLite, FAISS |
 
 ---
