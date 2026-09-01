@@ -23,12 +23,12 @@
 <br/>
 
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688?style=for-the-badge&logo=fastapi&logoColor=white)
-![React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=for-the-badge&logo=vite&logoColor=white)
-![TailwindCSS](https://img.shields.io/badge/Tailwind-3-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
-![ChromaDB](https://img.shields.io/badge/ChromaDB-0.5-FF6B35?style=for-the-badge)
-![Gemini](https://img.shields.io/badge/Gemini_1.5_Flash-Free_Tier-4285F4?style=for-the-badge&logo=google&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.111.0-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-19.2.6-61DAFB?style=for-the-badge&logo=react&logoColor=black)
+![Vite](https://img.shields.io/badge/Vite-8.0.12-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+![TailwindCSS](https://img.shields.io/badge/Tailwind-4.3.0-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
+![ChromaDB](https://img.shields.io/badge/ChromaDB-0.5.0-FF6B35?style=for-the-badge)
+![Gemini](https://img.shields.io/badge/Gemini_2.5_Flash-API-4285F4?style=for-the-badge&logo=google&logoColor=white)
 
 <br/>
 
@@ -80,7 +80,7 @@ Research Buddy is a **full-stack AI assistant** for university students that mak
 
 | Phase | Feature | Status | Tech Added |
 |-------|---------|--------|------------|
-| **1** | PDF upload, text extraction, dark dashboard | ✅ Complete | FastAPI, pdfplumber, React, Tailwind |
+| **1** | PDF upload, text extraction, dark dashboard | ✅ Complete | FastAPI, PyMuPDF, React, Tailwind |
 | **2** | TF-IDF keyword extraction, structured summary, stats | ✅ Complete | scikit-learn, NLTK |
 | **3** | RAG Q&A — ask natural language questions about the paper | ✅ Complete | ChromaDB, sentence-transformers, Gemini 2.5 Flash |
 | **4** | Paper history, user auth, streaming, deployment | 🔜 Next | PostgreSQL, JWT, Vercel, Railway |
@@ -94,7 +94,7 @@ The foundation layer. Handles everything from the moment a user drops a file to 
 | Feature | Description |
 |---------|-------------|
 | **PDF Upload** | Drag-and-drop or click to select; validated client-side (type check) and server-side (text extractability) |
-| **Text Extraction** | pdfplumber reads every page and returns full Unicode text |
+| **Text Extraction** | PyMuPDF (`fitz`) reads every page and returns full Unicode text |
 | **Metadata** | Filename, word count, character count returned immediately |
 
 ---
@@ -123,7 +123,7 @@ PDF uploaded
     │
     ▼
 POST /index
-    ├── pdfplumber extracts full text
+    ├── PyMuPDF extracts full text
     ├── chunk_text() → ~300-word overlapping windows (50-word overlap)
     ├── all-MiniLM-L6-v2 embeds each chunk → 384-d float vectors
     └── ChromaDB stores chunks + embeddings in a named collection
@@ -172,9 +172,9 @@ POST /ask
 │                                                                     │
 │  main.py                                                            │
 │  ├── GET  /           health check                                  │
-│  ├── POST /upload     pdfplumber → Phase 1 metadata                 │
-│  ├── POST /analyze    pdfplumber → nlp_utils pipeline → Phase 2     │
-│  ├── POST /index      pdfplumber → rag_utils.build_vector_index()   │
+│  ├── POST /upload     PyMuPDF → Phase 1 metadata                    │
+│  ├── POST /analyze    PyMuPDF → nlp_utils pipeline → Phase 2         │
+│  ├── POST /index      PyMuPDF → rag_utils.build_vector_index()      │
 │  └── POST /ask        rag_utils.query_index() + generate_answer()   │
 │                                                                     │
 │       ┌────────────────────────┐    ┌──────────────────────────┐    │
@@ -196,17 +196,17 @@ POST /ask
 | Layer | Technology | Version | Why This Choice |
 |-------|-----------|---------|-----------------|
 | 🐍 Language | Python | 3.11+ | Rich AI/ML ecosystem, async support |
-| ⚡ API Framework | FastAPI | 0.111 | Async-native, Pydantic validation, auto-docs at `/docs` |
-| 🚀 ASGI Server | Uvicorn | 0.29 | Production-grade async server, `--reload` for dev |
-| 📄 PDF Parser | pdfplumber | 0.11 | Reliable text extraction across multi-column layouts |
-| 🧠 ML / NLP | scikit-learn | 1.5 | `TfidfVectorizer` — keyword extraction, no LLM cost |
-| 🗂️ Vector DB | ChromaDB | 0.5 | Embedded, zero-config, no server to run |
-| 🔡 Embeddings | sentence-transformers | 3.0 | Local `all-MiniLM-L6-v2` — free, fast, 384-d vectors |
-| ✨ LLM | Gemini 1.5 Flash | — | Free tier (15 RPM), grounded answer generation |
-| 🔑 Config | python-dotenv | 1.0 | Keeps API keys out of source code and git |
-| ⚛️ UI Framework | React | 18 | Component model, hooks, industry standard |
-| ⚡ Build Tool | Vite | 5 | Sub-second HMR, dev proxy to backend |
-| 🎨 CSS Framework | TailwindCSS | 3 | Utility-first, zero runtime overhead |
+| ⚡ API Framework | FastAPI | 0.111.0 | Async-native, Pydantic validation, auto-docs at `/docs` |
+| 🚀 ASGI Server | Uvicorn | 0.29.0 | Production-grade async server, `--reload` for dev |
+| 📄 PDF Parser | PyMuPDF | 1.26.7 | Reliable PDF text extraction with fast page iteration |
+| 🧠 ML / NLP | scikit-learn | 1.4.2 | `TfidfVectorizer` — keyword extraction, no LLM cost |
+| 🗂️ Vector DB | ChromaDB | 0.5.0 | Embedded, zero-config, no server to run |
+| 🔡 Embeddings | sentence-transformers | 3.0.0 | Local `all-MiniLM-L6-v2` — free, fast, 384-d vectors |
+| ✨ LM | Gemini 2.5 Flash | — | Grounded answer generation via the Google GenAI SDK |
+| 🔑 Config | python-dotenv | 1.0.1 | Keeps API keys out of source code and git |
+| ⚛️ UI Framework | React | 19.2.6 | Component model, hooks, modern frontend tooling |
+| ⚡ Build Tool | Vite | 8.0.12 | Fast dev server and build pipeline |
+| 🎨 CSS Framework | TailwindCSS | 4.3.0 | Utility-first styling with Vite integration |
 
 ---
 
@@ -221,8 +221,8 @@ research-buddy/
 ├── 🐍 backend/
 │   ├── main.py           ← GET /, POST /upload, /analyze, /index, /ask
 │   ├── nlp_utils.py      ← TF-IDF, section splitting, summary generation, stats
-│   ├── rag_utils.py      ← [Phase 3] chunking, embeddings, ChromaDB, Gemini
-│   ├── .env              ← [Phase 3] GEMINI_API_KEY — never committed
+│   ├── rag_utils.py      ← Phase 3 chunking, embeddings, ChromaDB, Gemini
+│   ├── .env              ← Phase 3 GEMINI_API_KEY — never committed
 │   └── requirements.txt
 │
 └── ⚛️  frontend/
@@ -244,7 +244,7 @@ research-buddy/
             ├── StatsBar.jsx           ← Phase 2 stats (words, sections, reading time)
             ├── KeywordsPanel.jsx      ← Phase 2 TF-IDF keyword chips by section
             ├── SummaryPanel.jsx       ← Phase 2 5-field expandable summary
-            └── ChatPanel.jsx          ← [Phase 3] full RAG chat interface
+            └── ChatPanel.jsx          ← Phase 3 full RAG chat interface
 ```
 
 ---
@@ -265,7 +265,7 @@ git clone https://github.com/your-username/research-buddy.git
 cd research-buddy
 ```
 
-### 2 — Gemini API Key (free, Phase 3)
+### 2 — Gemini API Key 
 
 1. Go to **https://aistudio.google.com/app/apikey** → create a key (no credit card needed)
 2. Create `backend/.env`:
