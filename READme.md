@@ -347,7 +347,7 @@ Full ML pipeline — section splitting, TF-IDF keywords, structured summary, sta
 }
 ```
 
-### `POST /index` ⭐ Phase 3
+### `POST /index` 
 Chunks the paper, embeds each chunk with `all-MiniLM-L6-v2`, stores in ChromaDB.
 
 **Request:** `multipart/form-data`, fields `paper_id` (string) + `file`
@@ -361,7 +361,7 @@ Chunks the paper, embeds each chunk with `all-MiniLM-L6-v2`, stores in ChromaDB.
 }
 ```
 
-### `POST /ask` ⭐ Phase 3
+### `POST /ask` 
 Embeds the question, retrieves the top-4 similar chunks, calls Gemini to generate a grounded answer.
 
 **Request:** `application/json`
