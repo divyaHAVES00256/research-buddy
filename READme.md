@@ -27,12 +27,13 @@
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react&logoColor=black)
 ![Vite](https://img.shields.io/badge/Vite-5-646CFF?style=for-the-badge&logo=vite&logoColor=white)
 ![TailwindCSS](https://img.shields.io/badge/Tailwind-3-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
-![scikit-learn](https://img.shields.io/badge/scikit--learn-1.5-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)
+![ChromaDB](https://img.shields.io/badge/ChromaDB-0.5-FF6B35?style=for-the-badge)
+![Gemini](https://img.shields.io/badge/Gemini_1.5_Flash-Free_Tier-4285F4?style=for-the-badge&logo=google&logoColor=white)
 
 <br/>
 
-![Status](https://img.shields.io/badge/Status-Phase%202%20Complete-6c63ff?style=for-the-badge)
-![Phase](https://img.shields.io/badge/Phases-2%20of%204-10b981?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-Phase%203%20Complete-6c63ff?style=for-the-badge)
+![Phase](https://img.shields.io/badge/Phases-3%20of%204-10b981?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)
 ![Platform](https://img.shields.io/badge/Platform-Web-e2e8f0?style=for-the-badge)
 
@@ -50,8 +51,9 @@
 
 - [What is Research Buddy?](#-what-is-research-buddy)
 - [Roadmap — 4 Phases](#-roadmap--4-phases)
-- [Phase 1 — What's Built](#-phase-1--whats-built)
-- [Phase 2 — What's Built](#-phase-2--whats-built)
+- [Phase 1 — PDF Upload & Extraction](#-phase-1--pdf-upload--extraction)
+- [Phase 2 — ML Analysis](#-phase-2--ml-analysis)
+- [Phase 3 — RAG Q&A](#-phase-3--rag-qa)
 - [Architecture](#-architecture)
 - [Tech Stack](#-tech-stack)
 - [File Structure](#-file-structure)
@@ -63,7 +65,7 @@
 
 ## 🔬 What is Research Buddy?
 
-Research Buddy is a **full-stack AI assistant** for university students that makes dense academic papers accessible. Upload a paper — get back a plain-English summary, top keywords per section, reading statistics, and (in Phase 3) a chat interface to ask specific questions — all grounded in the actual paper text.
+Research Buddy is a **full-stack AI assistant** for university students that makes dense academic papers accessible. Upload a paper — get back a plain-English summary, top keywords per section, reading statistics, and a chat interface to ask specific questions — all grounded in the actual paper text.
 
 ```
    Without Research Buddy                  With Research Buddy
@@ -71,83 +73,87 @@ Research Buddy is a **full-stack AI assistant** for university students that mak
   📄 46-page PDF paper       ──►       📊 Auto-summary in seconds
   😵 3 hours reading                   🏷️ TF-IDF keywords per section
   🤔 Still confused                    📈 Word count, reading time
-  📝 Patchy notes                      💬 (Phase 3) Ask questions, get answers
+  📝 Patchy notes                      💬 Ask questions, get grounded answers
 ```
 
 ---
-
-## 🗺️ Roadmap — 4 Phases
-
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                     RESEARCH BUDDY ROADMAP                          │
-├──────────────┬──────────────┬──────────────┬────────────────────────┤
-│   PHASE 1    │   PHASE 2    │   PHASE 3    │       PHASE 4          │
-│  ✅ DONE     │  ✅ DONE     │  🔜 NEXT     │      🔜 FUTURE         │
-├──────────────┼──────────────┼──────────────┼────────────────────────┤
-│              │              │              │                        │
-│  PDF Upload  │  TF-IDF      │  RAG         │  Paper History         │
-│  Text Extract│  Keywords    │  Gemini API  │  Multi-paper search    │
-│  Metadata    │  Structured  │  Vector DB   │  Citation graph        │
-│  Dark UI     │  Summary     │  Chat UI     │  Export to notes       │
-│              │  Stats Bar   │              │                        │
-│              │  Keyword UI  │              │                        │
-├──────────────┴──────────────┴──────────────┴────────────────────────┤
-│  Progress: ████████░░░░░░░░░░░░░░░░░░░░░░░  50%                     │
-└─────────────────────────────────────────────────────────────────────┘
-```
 
 | Phase | Feature | Status | Tech Added |
 |-------|---------|--------|------------|
-| **1** | PDF upload, text extraction, dark dashboard | ✅ Complete | FastAPI, PyMuPDF, React, Tailwind |
-| **2** | TF-IDF keyword extraction, AI summarisation | ✅ Complete | scikit-learn, Claude API |
-| **3** | RAG Q&A — ask questions about the paper | ✅ Complete | ChromaDB, sentence-transformers |
-| **4** | Paper history, multi-doc search, export | 🔜 Future | SQLite, FAISS |
+| **1** | PDF upload, text extraction, dark dashboard | ✅ Complete | FastAPI, pdfplumber, React, Tailwind |
+| **2** | TF-IDF keyword extraction, structured summary, stats | ✅ Complete | scikit-learn, NLTK |
+| **3** | RAG Q&A — ask natural language questions about the paper | ✅ Complete | ChromaDB, sentence-transformers, Gemini 1.5 Flash |
+| **4** | Paper history, user auth, streaming, deployment | 🔜 Next | PostgreSQL, JWT, Vercel, Railway |
 
 ---
 
-## ✅ Phase 1 — What's Built
+## ✅ Phase 1 — PDF Upload & Extraction
 
-- **PDF Upload** — drag-and-drop or click to select; validated client-side and server-side
-- **Text Extraction** — PyMuPDF reads every page and returns full Unicode text
-- **Metadata** — filename, page count, word count, title guess (first line of text)
-- **Text Preview** — first 5,000 characters shown in a monospace panel
-- **Dark Dashboard** — sidebar, upload zone, paper card, all states (idle / uploading / success / error)
-
----
-
-## ✅ Phase 2 — What's Built
-
-Phase 2 adds the **ML intelligence layer** — the app now understands what a paper is *about*, not just its raw text. No LLM is used; everything runs locally using classical ML techniques.
-
-### New features at a glance
+The foundation layer. Handles everything from the moment a user drops a file to the moment the server confirms it is readable.
 
 | Feature | Description |
 |---------|-------------|
-| **Section Splitting** | Regex detects Abstract, Introduction, Methodology, Results, Conclusion headers automatically. Falls back to 5 equal chunks if no headers found. |
-| **TF-IDF Keywords** | Top 8 keywords extracted per section using `TfidfVectorizer` with bigram support. Sentences used as mini-corpus so IDF stays meaningful within a single section. |
-| **Structured Summary** | 5-field heuristic summary: Problem Statement, Methodology, Key Results, Limitations, Future Work — extracted from section text and keyword-scanned sentences. |
-| **Stats Bar** | Word count, sections found, reading time (÷200 wpm), total keywords — displayed as 4 stat cards. |
+| **PDF Upload** | Drag-and-drop or click to select; validated client-side (type check) and server-side (text extractability) |
+| **Text Extraction** | pdfplumber reads every page and returns full Unicode text |
+| **Metadata** | Filename, word count, character count returned immediately |
+| **Dark Dashboard** | Sidebar, upload zone, paper card — idle / uploading / success / error states all handled |
 
+The upload flow is intentionally split into two sequential API calls (`/upload` then `/analyze`) so Phase 1 panels appear immediately while the heavier ML pipeline loads in the background — the user is never staring at a blank screen.
 
-### Two sequential API calls
+---
 
-`/upload` (Phase 1) and `/analyze` (Phase 2) are called back-to-back, not merged. This means Phase 1 panels appear immediately while the ML pipeline loads in the background — the user is never staring at a blank screen.
+## ✅ Phase 2 — ML Analysis
+
+The intelligence layer. Everything runs locally using classical ML — no LLM, no API cost, no rate limits.
+
+| Feature | Description |
+|---------|-------------|
+| **Section Splitting** | Regex detects Abstract, Introduction, Methodology, Results, Conclusion headers. Falls back to 5 equal chunks if no headers found. |
+| **TF-IDF Keywords** | Top 8 keywords per section using `TfidfVectorizer` with bigram support. Sentences used as mini-corpus so IDF stays meaningful within a single document. |
+| **Structured Summary** | 5-field heuristic summary: Problem Statement, Methodology, Key Results, Limitations, Future Work — extracted by keyword-scanning sentences in each section. |
+| **Stats Bar** | Word count, sections found, reading time (÷ 200 wpm), total keywords — displayed as 4 stat cards. |
+
+---
+
+## ✅ Phase 3 — RAG Q&A
+
+The most technically impressive part. After a paper is analyzed, a chat panel appears where users can ask natural language questions and receive answers grounded in the paper's actual content.
+
+### The RAG pipeline
 
 ```
-User drops PDF
-     │
-     ├──► POST /api/upload  ──► Phase 1 panels appear instantly 
-     │
-     └──► POST /api/analyze ──► "Running TF-IDF…" spinner
-                                Phase 2 panels fade + slide in when ready ✨
+PDF uploaded
+    │
+    ▼
+POST /index
+    ├── pdfplumber extracts full text
+    ├── chunk_text() → ~300-word overlapping windows (50-word overlap)
+    ├── all-MiniLM-L6-v2 embeds each chunk → 384-d float vectors
+    └── ChromaDB stores chunks + embeddings in a named collection
+
+User asks a question
+    │
+    ▼
+POST /ask
+    ├── Embed question with the same model → 384-d vector
+    ├── ChromaDB cosine similarity search → top 4 most relevant chunks
+    ├── RAG prompt: "Answer ONLY from the context below..."
+    └── Gemini 1.5 Flash → grounded answer → chat bubble + collapsible sources
 ```
+
+### Why RAG prevents hallucination
+
+Without RAG, if you ask an LLM "What F1 score did the model achieve?", it guesses from training data and may invent a number. With RAG, the model reads the actual number from the actual paper. If the answer isn't in the retrieved chunks, it says so rather than fabricating one — because the prompt explicitly constrains it to the provided context.
+
+| Feature | Description |
+|---------|-------------|
+| **Semantic search** | Question embedded with the same model used for indexing; top-4 chunks retrieved by cosine similarity |
+| **Grounded answers** | Gemini 2.5 Flash answers using only retrieved context — hallucination-resistant by design |
+| **Collapsible sources** | Each answer shows the exact chunks Gemini read, with similarity score, as expandable cards |
 
 ---
 
 ## 🏗️ Architecture
-
-### System Architecture — Phase 2
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
@@ -159,11 +165,12 @@ User drops PDF
 │  │ Nav links │  │  UploadZone ──► POST /api/upload             │    │
 │  │ Phase bar │  │             └──► POST /api/analyze           │    │
 │  └───────────┘  │                                              │    │
-│                 │  ── Phase 1 results ──────────────────────   │    │
-│                 │  PaperCard · Text Preview · Stats row        │    │
+│                 │  ── Phase 1 + 2 results ──────────────────   │    │
+│                 │  PaperCard · StatsBar · Keywords · Summary   │    │
 │                 │                                              │    │
-│                 │  ── ML Analysis · Phase 2 ────────────────   │    │
-│                 │  StatsBar · KeywordsPanel · SummaryPanel     │    │
+│                 │  ── RAG · Phase 3 ─────────────────────────  │    │
+│                 │  ChatPanel ──► POST /api/index (on mount)    │    │
+│                 │            └──► POST /api/ask  (per question)│    │
 │                 └──────────────────────────────────────────────┘    │
 └──────────────────────────────│──────────────────────────────────────┘
                                │
@@ -172,52 +179,21 @@ User drops PDF
 │                                                                     │
 │  main.py                                                            │
 │  ├── GET  /           health check                                  │
-│  ├── POST /upload     PyMuPDF → Phase 1                             │
-│  └── POST /analyze    PyMuPDF → nlp_utils pipeline → Phase 2        │
-│                                    │                                │
-│              ┌─────────────────────▼──────────────────┐             │
-│              │            nlp_utils.py                │             │
-│              │  split_into_sections()                 │             │
-│              │  extract_keywords_tfidf()  ← sklearn   │             │
-│              │  generate_structured_summary()         │             │
-│              │  compute_stats()                       │             │
-│              └────────────────────────────────────────┘             │
+│  ├── POST /upload     pdfplumber → Phase 1 metadata                 │
+│  ├── POST /analyze    pdfplumber → nlp_utils pipeline → Phase 2     │
+│  ├── POST /index      pdfplumber → rag_utils.build_vector_index()   │
+│  └── POST /ask        rag_utils.query_index() + generate_answer()   │
+│                                                                     │
+│       ┌────────────────────────┐    ┌──────────────────────────┐    │
+│       │      rag_utils.py      │    │       nlp_utils.py       │    │
+│       │  chunk_text()          │    │  split_into_sections()   │    │
+│       │  build_vector_index()  │    │  extract_keywords_tfidf()│    │
+│       │  query_index()         │    │  generate_summary()      │    │
+│       │  generate_answer()     │    │  compute_stats()         │    │
+│       │  [sentence-transformers│    └──────────────────────────┘    │
+│       │   ChromaDB · Gemini]   │                                    │
+│       └────────────────────────┘                                    │
 └─────────────────────────────────────────────────────────────────────┘
-```
-
-### Full Phase 2 Data Flow
-
-```
-PDF bytes
-    │
-    ▼
-extract_text_from_pdf()     ← PyMuPDF
-    │
-    ▼
-split_into_sections()       ← 5 equal chunks
-    │                          
-    │
-    ├──► extract_keywords_tfidf()
-    │         section text → split into sentences
-    │         sentences → TfidfVectorizer(stop_words, ngram_range=(1,2))
-    │         fit_transform → score matrix → np.sum → argsort → top 8
-    │
-    ├──► generate_structured_summary()
-    │         problem_statement  
-    │         methodology                       
-    │         key_results                           
-    │         limitations        
-    │         future_work        
-    │
-    └──► compute_stats()
-              word_count, section_count, reading_time (÷200 wpm), char_count
-                  │
-                  ▼
-             /analyze returns JSON
-                  │
-        ┌─────────┼──────────┐
-        ▼         ▼          ▼
-    StatsBar  KeywordsPanel  SummaryPanel
 ```
 
 ---
@@ -226,18 +202,18 @@ split_into_sections()       ← 5 equal chunks
 
 | Layer | Technology | Version | Why This Choice |
 |-------|-----------|---------|-----------------|
-| 🐍 Language | Python | 3.11+ | Fastest CPython, best error messages, rich AI ecosystem |
-| ⚡ API Framework | FastAPI | 0.111 | Async-native, auto-validation, auto-docs at `/docs` |
+| 🐍 Language | Python | 3.11+ | Rich AI/ML ecosystem, async support |
+| ⚡ API Framework | FastAPI | 0.111 | Async-native, Pydantic validation, auto-docs at `/docs` |
 | 🚀 ASGI Server | Uvicorn | 0.29 | Production-grade async server, `--reload` for dev |
-| 📄 PDF Parser | PyMuPDF (fitz) | 1.24 | Fastest + most accurate — used in production PDF viewers |
-| 🧠 ML / NLP | scikit-learn | 1.5 | `TfidfVectorizer` — battle-tested keyword extraction, no LLM cost |
-| 🔢 Numerics | numpy | 1.26 | Score aggregation from sparse TF-IDF matrix (`np.asarray`, `argsort`) |
-| 📦 File Parsing | python-multipart | 0.0.9 | Required by FastAPI to parse multipart/form-data uploads |
-| ⚛️ UI Framework | React | 18 | Component model, massive ecosystem, industry standard |
-| ⚡ Build Tool | Vite | 5 | Sub-second HMR, proxy config, replaces deprecated CRA |
-| 🎨 CSS Framework | TailwindCSS | 3 | Utility-first, co-located styles, zero runtime overhead |
-| 🌐 HTTP Client | Axios | 1.7 | Clean API, `FormData` support, better errors than `fetch` |
-| 🗺️ Router | React Router DOM | 6 | Industry-standard client routing, hooks-based API |
+| 📄 PDF Parser | pdfplumber | 0.11 | Reliable text extraction across multi-column layouts |
+| 🧠 ML / NLP | scikit-learn | 1.5 | `TfidfVectorizer` — keyword extraction, no LLM cost |
+| 🗂️ Vector DB | ChromaDB | 0.5 | Embedded, zero-config, no server to run |
+| 🔡 Embeddings | sentence-transformers | 3.0 | Local `all-MiniLM-L6-v2` — free, fast, 384-d vectors |
+| ✨ LLM | Gemini 1.5 Flash | — | Free tier (15 RPM), grounded answer generation |
+| 🔑 Config | python-dotenv | 1.0 | Keeps API keys out of source code and git |
+| ⚛️ UI Framework | React | 18 | Component model, hooks, industry standard |
+| ⚡ Build Tool | Vite | 5 | Sub-second HMR, dev proxy to backend |
+| 🎨 CSS Framework | TailwindCSS | 3 | Utility-first, zero runtime overhead |
 
 ---
 
@@ -250,31 +226,32 @@ research-buddy/
 ├── 📄 README.md
 │
 ├── 🐍 backend/
-│   ├── main.py           ← FastAPI: GET /, POST /upload, POST /analyze
-│   ├── nlp_utils.py      ← [NEW Phase 2] All NLP/ML logic
-│   └── requirements.txt  ← [UPDATED Phase 2] Added scikit-learn + numpy
+│   ├── main.py           ← GET /, POST /upload, /analyze, /index, /ask
+│   ├── nlp_utils.py      ← TF-IDF, section splitting, summary generation, stats
+│   ├── rag_utils.py      ← [Phase 3] chunking, embeddings, ChromaDB, Gemini
+│   ├── .env              ← [Phase 3] GEMINI_API_KEY — never committed
+│   └── requirements.txt
 │
 └── ⚛️  frontend/
     ├── index.html
     ├── vite.config.js
     ├── tailwind.config.js
-    ├── package.json
     │
     └── src/
-        ├── main.jsx
         ├── App.jsx
         ├── index.css
         │
         ├── pages/
-        │   └── Dashboard.jsx      ← [MODIFIED Phase 2] Calls /analyze, renders new panels
+        │   └── Dashboard.jsx          ← orchestrates all phases, state management
         │
         └── components/
-            ├── Sidebar.jsx        ← unchanged
-            ├── UploadZone.jsx     ← unchanged
-            ├── PaperCard.jsx      ← unchanged
-            ├── StatsBar.jsx       ← [NEW Phase 2] 4-stat card row
-            ├── KeywordsPanel.jsx  ← [NEW Phase 2] TF-IDF keyword chips by section
-            └── SummaryPanel.jsx   ← [NEW Phase 2] 5-field expandable accordion
+            ├── Sidebar.jsx            ← navigation
+            ├── UploadZone.jsx         ← drag-and-drop file input
+            ├── PaperCard.jsx          ← Phase 1 metadata display
+            ├── StatsBar.jsx           ← Phase 2 stats (words, sections, reading time)
+            ├── KeywordsPanel.jsx      ← Phase 2 TF-IDF keyword chips by section
+            ├── SummaryPanel.jsx       ← Phase 2 5-field expandable summary
+            └── ChatPanel.jsx          ← [Phase 3] full RAG chat interface
 ```
 
 ---
@@ -286,7 +263,6 @@ research-buddy/
 ```bash
 python --version   # 3.11+ required
 node --version     # 18+ required
-npm --version
 ```
 
 ### 1 — Clone
@@ -296,21 +272,28 @@ git clone https://github.com/your-username/research-buddy.git
 cd research-buddy
 ```
 
-### 2 — Backend
+### 2 — Gemini API Key (free, Phase 3)
+
+1. Go to **https://aistudio.google.com/app/apikey** → create a key (no credit card needed)
+2. Create `backend/.env`:
+```
+GEMINI_API_KEY=your_key_here
+```
+
+### 3 — Backend
 
 ```bash
 cd backend
 python -m venv venv
-source venv/bin/activate      # Windows: venv\Scripts\activate
+source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
+# ⚠️ First run downloads all-MiniLM-L6-v2 (~90MB) — cached after that
 uvicorn main:app --reload --port 8000
 ```
 
-✅ Confirm: `http://localhost:8000/docs` should show 3 endpoints (GET /, POST /upload, POST /analyze).
+✅ Confirm: `http://localhost:8000/docs` shows 5 endpoints.
 
-### 3 — Frontend
-
-Open a second terminal:
+### 4 — Frontend
 
 ```bash
 cd frontend
@@ -318,136 +301,99 @@ npm install
 npm run dev
 ```
 
-### 4 — Use the App
+🌐 Open **http://localhost:5173** — upload any academic PDF.
 
-🌐 Open **http://localhost:5173** and upload any academic PDF.
-
-- Phase 1 results appear immediately
-- Phase 2 ML analysis loads in the background and fades in below the divider
+> **Phase 3 tip:** After uploading, wait for the chat panel badge to turn green ("Ready") before typing a question — ChromaDB is building the vector index in the background.
 
 ---
 
 ## 📡 API Reference
 
 ### `GET /`
-Health check.
-
-```json
-{ "message": "Research Buddy API is running", "version": "2.0" }
-```
-
----
+Health check — confirms the server is running.
 
 ### `POST /upload`
-Extract raw text and metadata from a PDF. Phase 1 — unchanged.
+Extracts text and metadata from a PDF. Phase 1.
 
-**Request:** `multipart/form-data`, field name `file`.
+**Request:** `multipart/form-data`, field `file`
 
 ```json
 {
-  "status": "success",
   "filename": "paper.pdf",
-  "title_guess": "Attention Is All You Need",
-  "page_count": 15,
+  "char_count": 58302,
   "word_count": 9241,
-  "raw_text": "first 5000 chars...",
-  "full_text": "complete text..."
+  "status": "uploaded"
 }
 ```
 
-| Code | Reason |
-|------|--------|
-| `400` | Not a PDF |
-| `422` | Corrupt or unparseable file |
+### `POST /analyze`
+Full ML pipeline — section splitting, TF-IDF keywords, structured summary, stats. Phase 2.
 
----
-
-### `POST /analyze` ⭐ New in Phase 2
-Full ML pipeline — sections, keywords, summary, stats.
-
-**Request:** `multipart/form-data`, field name `file`.
+**Request:** `multipart/form-data`, field `file`
 
 ```json
 {
   "filename": "paper.pdf",
-  "status": "success",
-  "stats": {
-    "word_count": 9241,
-    "section_count": 5,
-    "reading_time_minutes": 46,
-    "char_count": 58302
-  },
-  "sections": {
-    "abstract":     "The dominant sequence transduction models...",
-    "introduction": "Recurrent neural networks, long short-term memory...",
-    "methodology":  "Most competitive neural sequence transduction models...",
-    "results":      "We trained on the standard WMT 2014 dataset...",
-    "conclusion":   "In this work, we presented the Transformer..."
-  },
-  "keywords": {
-    "abstract":     ["attention mechanism", "sequence transduction", "encoder decoder"],
-    "introduction": ["recurrent neural", "sequential computation", "long-term dependency"],
-    "methodology":  ["multi-head attention", "positional encoding", "query key value"],
-    "results":      ["bleu score", "english german", "training cost"],
-    "conclusion":   ["attention based", "future work", "machine translation"]
-  },
+  "stats": { "word_count": 9241, "section_count": 5, "reading_time_minutes": 46 },
+  "keywords": { "abstract": ["attention mechanism", "sequence transduction"] },
   "summary": {
-    "problem_statement": "The dominant sequence transduction models are based on complex recurrent...",
-    "methodology":       "The Transformer follows an encoder-decoder structure using stacked self-attention...",
-    "key_results":       "On WMT 2014 English-to-German, the big transformer outperforms all previous models...",
-    "limitations":       "Not explicitly stated in this paper.",
-    "future_work":       "We plan to apply the Transformer to other tasks beyond machine translation..."
-  }
+    "problem_statement": "...",
+    "methodology": "...",
+    "key_results": "...",
+    "limitations": "...",
+    "future_work": "..."
+  },
+  "status": "analyzed"
 }
 ```
 
-| Code | Reason |
-|------|--------|
-| `400` | Not a PDF |
-| `500` | Analysis failed — paper may be scanned/image-only, too short, or corrupt |
+### `POST /index` ⭐ Phase 3
+Chunks the paper, embeds each chunk with `all-MiniLM-L6-v2`, stores in ChromaDB.
+
+**Request:** `multipart/form-data`, fields `paper_id` (string) + `file`
+
+```json
+{
+  "paper_id": "attention_is_all_you_need",
+  "chunks_indexed": 87,
+  "collection_exists": true,
+  "status": "indexed"
+}
+```
+
+### `POST /ask` ⭐ Phase 3
+Embeds the question, retrieves the top-4 similar chunks, calls Gemini to generate a grounded answer.
+
+**Request:** `application/json`
+```json
+{ "paper_id": "attention_is_all_you_need", "question": "What dataset was used?" }
+```
+
+**Response:**
+```json
+{
+  "question": "What dataset was used?",
+  "answer": "The authors trained on the WMT 2014 English-German dataset...",
+  "sources": [
+    { "text": "We trained on the standard WMT 2014...", "chunk_index": 34, "distance": 0.18 }
+  ],
+  "status": "success"
+}
+```
 
 ---
 
 ## 📋 .gitignore Reference
 
-```
-research-buddy/
-├── .gitignore     ← place at root — covers both backend & frontend
-```
-
 | Pattern | Reason |
 |---------|--------|
 | `venv/` | Python virtual environment — rebuilt per developer |
 | `__pycache__/` | Auto-generated bytecode |
-| `.env` | Secrets and API keys |
+| `.env` | API keys — never commit |
 | `node_modules/` | npm packages — restored via `npm install` |
 | `frontend/dist/` | Vite build output |
 | `*.pdf` | User-uploaded files — never commit user data |
-| `.DS_Store` | macOS metadata |
-| `chroma_db/` | Phase 3 vector database — large binary files |
-
----
-
-## 🔮 What's Coming in Phase 3
-
-```
-Phase 3 will add:
-
-  💬  RAG Q&A Chat Interface
-      └─ Ask questions directly about the uploaded paper
-      └─ Answers grounded in actual paper text (no hallucination)
-      └─ New endpoint: POST /chat
-
-  🗂️  ChromaDB Vector Store
-      └─ Paper text chunked into overlapping segments
-      └─ Each chunk embedded using sentence-transformers
-      └─ Stored locally in ChromaDB for semantic search
-
-  🔍  Retrieval-Augmented Generation
-      └─ Question → embedding → top-k relevant chunks retrieved
-      └─ Chunks + question → Claude API → grounded answer
-      └─ Citations show which section the answer came from
-```
+| `chroma_db/` | Vector database files |
 
 ---
 
