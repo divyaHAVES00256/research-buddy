@@ -10,6 +10,9 @@ export default function App() {
       <div className="dark min-h-screen bg-background text-text-primary">
         <Routes>
           <Route path="/" element={<Dashboard />} />
+          <Route path="/history" element={<Dashboard />} />
+          <Route path="/chat" element={<Dashboard />} />
+          <Route path="/settings" element={<Dashboard />} />
         </Routes>
       </div>
     </BrowserRouter>

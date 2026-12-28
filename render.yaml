@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: research-buddy-api
+    runtime: docker
+    plan: free
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false

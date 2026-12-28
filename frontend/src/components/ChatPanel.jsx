@@ -1,29 +1,23 @@
 // frontend/src/components/ChatPanel.jsx
-// full Q&A chat interface with RAG integration
+// Full Q&A chat interface with SSE streaming and page-level citations.
 
 import { useEffect, useRef, useState } from "react";
 
-// Suggested starter questions shown when chat is empty and index is ready
 const SUGGESTED_QUESTIONS = [
   "What problem does this paper solve?",
   "What methodology was used?",
   "What are the key findings?",
 ];
 
-// ── TypingIndicator ───────────────────────────────────────────────────────────
 function TypingIndicator() {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: "6px", padding: "14px 16px" }}>
+    <div className="flex items-center gap-1.5 px-4 py-3.5">
       {[0, 1, 2].map((i) => (
         <span
           key={i}
+          className="w-2 h-2 rounded-full inline-block"
           style={{
-            width: "8px",
-            height: "8px",
-            borderRadius: "50%",
-            backgroundColor: "#6c63ff",
-            display: "inline-block",
-            // Each dot starts its animation with a 150ms offset so they pulse in sequence
+            backgroundColor: "var(--color-accent)",
             animation: `typingBounce 1.2s ${i * 0.2}s ease-in-out infinite`,
           }}
         />
@@ -32,54 +26,50 @@ function TypingIndicator() {
   );
 }
 
-// ── SourcesBlock ──────────────────────────────────────────────────────────────
 function SourcesBlock({ sources }) {
   const [open, setOpen] = useState(false);
 
   if (!sources || sources.length === 0) return null;
 
+  const citedPages = [...new Set(sources.map((s) => s.page_number ?? 1))].sort((a, b) => a - b);
+
   return (
-    <div style={{ marginTop: "6px", marginLeft: "4px" }}>
-      <button
-        onClick={() => setOpen((v) => !v)}
-        style={{
-          background: "none",
-          border: "none",
-          cursor: "pointer",
-          fontSize: "11px",
-          color: "#6c63ff",
-          padding: "2px 0",
-          display: "flex",
-          alignItems: "center",
-          gap: "4px",
-        }}
-      >
-        {/* Simple chevron that flips when open */}
-        <span style={{ transform: open ? "rotate(90deg)" : "rotate(0deg)", display: "inline-block", transition: "transform 0.2s" }}>▶</span>
-        {open ? "Hide" : "View"} sources ({sources.length})
-      </button>
+    <div className="mt-1.5 ml-1">
+      <div className="flex flex-wrap items-center gap-1.5 mb-1">
+        {citedPages.map((pg) => (
+          <span
+            key={pg}
+            className="text-[11px] font-medium px-2 py-0.5 rounded-md"
+            style={{ backgroundColor: "var(--color-accent-soft)", color: "var(--color-accent)" }}
+          >
+            Page {pg}
+          </span>
+        ))}
+        <button
+          onClick={() => setOpen((v) => !v)}
+          className="text-[11px] px-1 py-0.5 flex items-center gap-1 cursor-pointer hover:underline"
+          style={{ color: "var(--color-text-secondary)" }}
+        >
+          <span style={{ transform: open ? "rotate(90deg)" : "rotate(0deg)", display: "inline-block", transition: "transform 0.2s" }}>▶</span>
+          {open ? "Hide excerpts" : `View excerpts (${sources.length})`}
+        </button>
+      </div>
 
       {open && (
-        <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "8px" }}>
+        <div className="mt-2 flex flex-col gap-2">
           {sources.map((src, i) => (
             <div
               key={i}
-              style={{
-                background: "#0f1117",
-                border: "1px solid #2a2d3e",
-                borderRadius: "8px",
-                padding: "10px 12px",
-              }}
+              className="rounded-lg border p-3"
+              style={{ backgroundColor: "var(--color-background)", borderColor: "var(--color-border)" }}
             >
-              <div style={{ fontSize: "10px", color: "#6c63ff", marginBottom: "4px", fontWeight: 600 }}>
-                Chunk #{src.chunk_index} · similarity {(1 - src.distance).toFixed(3)}
+              <div className="text-[11px] font-semibold mb-1" style={{ color: "var(--color-accent)" }}>
+                Page {src.page_number ?? 1} · Chunk #{src.chunk_index} · similarity {(1 - src.distance).toFixed(3)}
               </div>
               <div
+                className="text-xs leading-relaxed"
                 style={{
-                  fontSize: "12px",
-                  color: "#94a3b8",
-                  lineHeight: "1.6",
-                  // Limit display to keep the UI tidy; user can read the full chunk if needed
+                  color: "var(--color-text-secondary)",
                   display: "-webkit-box",
                   WebkitLineClamp: 6,
                   WebkitBoxOrient: "vertical",
@@ -96,70 +86,49 @@ function SourcesBlock({ sources }) {
   );
 }
 
-// ── ChatPanel (main component) ────────────────────────────────────────────────
-export default function ChatPanel({ paperId, pdfFile }) {
-  // Chat history — each message is { id, role: "user"|"assistant", text, sources }
+export default function ChatPanel({ paperId, pdfFile, token, alreadyIndexed = false, fullHeight = false }) {
   const [messages, setMessages] = useState([]);
-
-  // Current value of the question input field
   const [inputValue, setInputValue] = useState("");
-
-  // True while /api/ask is in-flight — disables input and shows typing indicator
   const [isLoading, setIsLoading] = useState(false);
-
-  // Tracks the state of the /api/index call that fires on mount
-  // "indexing" → "ready" → "error"
-  const [indexStatus, setIndexStatus] = useState("indexing");
-
-  // Optional error message shown when indexing fails
+  const [indexStatus, setIndexStatus] = useState(alreadyIndexed ? "ready" : "indexing");
   const [indexError, setIndexError] = useState("");
-
-  // Ref attached to an invisible div at the bottom of the messages list.
-  // We call scrollIntoView on it after every new message.
   const bottomRef = useRef(null);
 
-  // ── Auto-scroll effect ────────────────────────────────────────────────────
-  // Runs every time the messages array changes — keeps the latest message visible
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // ── Indexing effect ───────────────────────────────────────────────────────
-  // Fires once when the component mounts (paperId/pdfFile won't change during
-  // a session). Calls /api/index to build the ChromaDB vector index.
   useEffect(() => {
-    if (!paperId || !pdfFile) return;
+    if (alreadyIndexed || !paperId || !pdfFile) return;
 
     const buildIndex = async () => {
       setIndexStatus("indexing");
-
       try {
-        // /api/index expects multipart/form-data: a paper_id string + the PDF file
         const formData = new FormData();
         formData.append("paper_id", paperId);
         formData.append("file", pdfFile);
 
-        const res = await fetch("/api/index", { method: "POST", body: formData });
+        const res = await fetch("/api/index", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          body: formData,
+        });
 
         if (!res.ok) {
           const err = await res.json();
           throw new Error(err.detail || "Indexing failed");
         }
-
         setIndexStatus("ready");
       } catch (err) {
-        console.error("[ChatPanel] Indexing error:", err);
         setIndexError(err.message || "Failed to build knowledge index.");
         setIndexStatus("error");
       }
     };
 
     buildIndex();
-  }, [paperId, pdfFile]);
+  }, [paperId, pdfFile, token, alreadyIndexed]);
 
-  // ── Send handler ──────────────────────────────────────────────────────────
   const handleSend = async (questionOverride) => {
-    // questionOverride is used when the user clicks a suggested question chip
     const question = questionOverride || inputValue.trim();
     if (!question || isLoading || indexStatus !== "ready") return;
 
@@ -170,16 +139,19 @@ export default function ChatPanel({ paperId, pdfFile }) {
       sources: null,
     };
 
-    // Optimistic UI: add the user message immediately so the chat feels instant
     setMessages((prev) => [...prev, userMessage]);
     setInputValue("");
     setIsLoading(true);
 
+    const assistantId = Date.now() + 1;
+
     try {
-      // /api/ask expects JSON — { paper_id, question }
       const res = await fetch("/api/ask", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ paper_id: paperId, question }),
       });
 
@@ -188,22 +160,51 @@ export default function ChatPanel({ paperId, pdfFile }) {
         throw new Error(err.detail || "Failed to get an answer.");
       }
 
-      const data = await res.json();
-
-      const assistantMessage = {
-        id: Date.now() + 1,
-        role: "assistant",
-        text: data.answer,
-        sources: data.sources,
-      };
-
-      setMessages((prev) => [...prev, assistantMessage]);
-    } catch (err) {
-      console.error("[ChatPanel] Ask error:", err);
       setMessages((prev) => [
         ...prev,
+        { id: assistantId, role: "assistant", text: "", sources: [] },
+      ]);
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split("\n\n");
+        buffer = events.pop() || "";
+
+        for (const rawEvent of events) {
+          let eventType = "message";
+          let dataStr = "";
+          for (const line of rawEvent.split("\n")) {
+            if (line.startsWith("event: ")) eventType = line.slice(7).trim();
+            if (line.startsWith("data: ")) dataStr += line.slice(6);
+          }
+          if (!dataStr) continue;
+
+          const payload = JSON.parse(dataStr);
+          if (eventType === "sources") {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === assistantId ? { ...m, sources: payload } : m))
+            );
+          } else if (eventType === "token") {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId ? { ...m, text: m.text + payload.text } : m
+              )
+            );
+          }
+        }
+      }
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev.filter((m) => m.id !== assistantId),
         {
-          id: Date.now() + 1,
+          id: assistantId,
           role: "assistant",
           text: "Sorry, something went wrong. Please try again.",
           sources: null,
@@ -214,8 +215,6 @@ export default function ChatPanel({ paperId, pdfFile }) {
     }
   };
 
-  // Send on Enter (Shift+Enter does nothing special in a single-line input —
-  // the browser prevents newlines in <input type="text"> by default)
   const handleKeyDown = (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -223,47 +222,52 @@ export default function ChatPanel({ paperId, pdfFile }) {
     }
   };
 
-  // ── Status badge ──────────────────────────────────────────────────────────
   const StatusBadge = () => {
     if (indexStatus === "indexing") {
       return (
-        <span style={{
-          fontSize: "11px", fontWeight: 600, padding: "3px 10px",
-          borderRadius: "999px", backgroundColor: "#f59e0b20",
-          border: "1px solid #f59e0b40", color: "#f59e0b",
-          display: "flex", alignItems: "center", gap: "5px"
-        }}>
+        <span
+          className="text-[11px] font-semibold px-2.5 py-1 rounded-full border flex items-center gap-1.5"
+          style={{
+            backgroundColor: "var(--color-warning-soft)",
+            borderColor: "var(--color-warning-border)",
+            color: "var(--color-warning)",
+          }}
+        >
           <span style={{ animation: "spin 1s linear infinite", display: "inline-block" }}>⟳</span>
-          Building index…
+          Indexing…
         </span>
       );
     }
     if (indexStatus === "error") {
       return (
-        <span style={{
-          fontSize: "11px", fontWeight: 600, padding: "3px 10px",
-          borderRadius: "999px", backgroundColor: "#ef444420",
-          border: "1px solid #ef444440", color: "#ef4444"
-        }}>
-          ⚠ Index error
+        <span
+          className="text-[11px] font-semibold px-2.5 py-1 rounded-full border"
+          style={{
+            backgroundColor: "var(--color-error-soft)",
+            borderColor: "var(--color-error-border)",
+            color: "var(--color-error)",
+          }}
+        >
+          Index error
         </span>
       );
     }
     return (
-      <span style={{
-        fontSize: "11px", fontWeight: 600, padding: "3px 10px",
-        borderRadius: "999px", backgroundColor: "#00d4aa15",
-        border: "1px solid #00d4aa30", color: "#00d4aa"
-      }}>
-        ✓ Ready
+      <span
+        className="text-[11px] font-semibold px-2.5 py-1 rounded-full border"
+        style={{
+          backgroundColor: "var(--color-success-soft)",
+          borderColor: "var(--color-success-border)",
+          color: "var(--color-success)",
+        }}
+      >
+        Ready
       </span>
     );
   };
 
-  // ── Render ────────────────────────────────────────────────────────────────
   return (
     <>
-      {/* CSS keyframes injected once — covers the typing dots and spin animations */}
       <style>{`
         @keyframes typingBounce {
           0%, 100% { transform: translateY(0); opacity: 0.4; }
@@ -275,125 +279,83 @@ export default function ChatPanel({ paperId, pdfFile }) {
         }
       `}</style>
 
-      <div style={{
-        background: "#1e2130",
-        border: "1px solid #2a2d3e",
-        borderRadius: "16px",
-        overflow: "hidden",
-        display: "flex",
-        flexDirection: "column",
-      }}>
-
-        {/* ── Panel header ──────────────────────────────────────────────── */}
-        <div style={{
-          padding: "16px 20px",
-          borderBottom: "1px solid #2a2d3e",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          background: "#1a1d2e",
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            {/* Brain/robot icon using a unicode emoji — no import needed */}
-            <span style={{ fontSize: "20px" }}>🧠</span>
+      <div
+        className={fullHeight ? "flex-1 min-h-0 flex flex-col rounded-2xl border overflow-hidden" : "flex flex-col rounded-2xl border overflow-hidden"}
+        style={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-border)" }}
+      >
+        {/* Panel header */}
+        <div
+          className="px-5 py-3.5 border-b flex items-center justify-between"
+          style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-sidebar)" }}
+        >
+          <div className="flex items-center gap-2.5">
+            <div
+              className="w-8 h-8 rounded-lg flex items-center justify-center"
+              style={{ backgroundColor: "var(--color-accent-soft)", color: "var(--color-accent)" }}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="w-4 h-4">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </div>
             <div>
-              <div style={{ color: "#e2e8f0", fontWeight: 700, fontSize: "15px" }}>
+              <div className="text-sm font-semibold" style={{ color: "var(--color-text-primary)" }}>
                 Ask the Paper
               </div>
-              <div style={{ color: "#64748b", fontSize: "11px" }}>
-                Powered by RAG + Gemini 2.5 Flash
+              <div className="text-[11px]" style={{ color: "var(--color-text-secondary)" }}>
+                Answers are grounded in your paper with page citations
               </div>
             </div>
           </div>
           <StatusBadge />
         </div>
 
-        {/* ── Messages area ─────────────────────────────────────────────── */}
-        <div style={{
-          flex: 1,
-          minHeight: "200px",
-          maxHeight: "420px",
-          overflowY: "auto",
-          padding: "16px",
-          display: "flex",
-          flexDirection: "column",
-          gap: "12px",
-          // Custom scrollbar styling for webkit browsers
-          scrollbarWidth: "thin",
-          scrollbarColor: "#2a2d3e #1e2130",
-        }}>
-
-          {/* ── Error state ────────────────────────────────────────────── */}
+        {/* Messages area */}
+        <div
+          className="flex-1 overflow-y-auto p-4 flex flex-col gap-3"
+          style={{ minHeight: fullHeight ? "0px" : "220px", maxHeight: fullHeight ? "none" : "440px" }}
+        >
           {indexStatus === "error" && (
-            <div style={{
-              textAlign: "center", padding: "32px 16px",
-              color: "#ef4444", fontSize: "13px"
-            }}>
-              <div style={{ fontSize: "32px", marginBottom: "12px" }}>⚠️</div>
-              <div style={{ fontWeight: 600, marginBottom: "6px" }}>Failed to build knowledge index</div>
-              <div style={{ color: "#94a3b8", fontSize: "12px" }}>{indexError}</div>
+            <div className="text-center py-8 px-4 text-sm" style={{ color: "var(--color-error)" }}>
+              <div className="font-semibold mb-1.5">Unable to load paper index</div>
+              <div className="text-xs" style={{ color: "var(--color-text-secondary)" }}>{indexError}</div>
             </div>
           )}
 
-          {/* ── Indexing state ─────────────────────────────────────────── */}
           {indexStatus === "indexing" && (
-            <div style={{
-              textAlign: "center", padding: "40px 16px",
-              color: "#94a3b8", fontSize: "13px"
-            }}>
-              <div style={{
-                width: "48px", height: "48px", margin: "0 auto 16px",
-                border: "3px solid #2a2d3e",
-                borderTop: "3px solid #6c63ff",
-                borderRadius: "50%",
-                animation: "spin 1s linear infinite"
-              }} />
-              <div style={{ color: "#e2e8f0", fontWeight: 600, marginBottom: "6px" }}>
-                Building knowledge index…
+            <div className="text-center py-10 px-4 text-sm" style={{ color: "var(--color-text-secondary)" }}>
+              <div
+                className="w-10 h-10 mx-auto mb-3.5 rounded-full border-3"
+                style={{
+                  borderColor: "var(--color-border)",
+                  borderTopColor: "var(--color-accent)",
+                  animation: "spin 1s linear infinite",
+                }}
+              />
+              <div className="font-semibold mb-1" style={{ color: "var(--color-text-primary)" }}>
+                Preparing paper…
               </div>
-              <div style={{ fontSize: "12px" }}>
-                Chunking and embedding your paper. This takes ~5 seconds.
-              </div>
+              <div className="text-xs">Indexing pages for search.</div>
             </div>
           )}
 
-          {/* ── Empty state (ready, no messages yet) ──────────────────── */}
           {indexStatus === "ready" && messages.length === 0 && (
-            <div style={{ textAlign: "center", padding: "24px 16px" }}>
-              <div style={{ fontSize: "36px", marginBottom: "12px" }}>💬</div>
-              <div style={{ color: "#e2e8f0", fontWeight: 600, marginBottom: "6px" }}>
-                Ready — ask anything about this paper
+            <div className="text-center py-6 px-4">
+              <div className="font-semibold mb-1.5" style={{ color: "var(--color-text-primary)" }}>
+                Ask anything about this paper
               </div>
-              <div style={{ color: "#64748b", fontSize: "12px", marginBottom: "20px" }}>
-                Try one of these to get started:
+              <div className="text-xs mb-4" style={{ color: "var(--color-text-secondary)" }}>
+                Try one of these starter questions:
               </div>
-              <div style={{
-                display: "flex", flexDirection: "column",
-                gap: "8px", alignItems: "center"
-              }}>
+              <div className="flex flex-col gap-2 items-center">
                 {SUGGESTED_QUESTIONS.map((q) => (
                   <button
                     key={q}
                     onClick={() => handleSend(q)}
+                    className="rounded-full border px-4 py-2 text-xs sm:text-sm cursor-pointer transition-colors hover:bg-white/5 max-w-sm text-left"
                     style={{
-                      background: "#2a2d3e",
-                      border: "1px solid #3d405a",
-                      borderRadius: "999px",
-                      color: "#c4b5fd",
-                      fontSize: "13px",
-                      padding: "8px 18px",
-                      cursor: "pointer",
-                      transition: "background 0.2s, border-color 0.2s",
-                      maxWidth: "380px",
-                      textAlign: "left",
-                    }}
-                    onMouseEnter={(e) => {
-                      e.target.style.background = "#6c63ff20";
-                      e.target.style.borderColor = "#6c63ff60";
-                    }}
-                    onMouseLeave={(e) => {
-                      e.target.style.background = "#2a2d3e";
-                      e.target.style.borderColor = "#3d405a";
+                      backgroundColor: "var(--color-background)",
+                      borderColor: "var(--color-border)",
+                      color: "var(--color-accent)",
                     }}
                   >
                     {q}
@@ -403,62 +365,51 @@ export default function ChatPanel({ paperId, pdfFile }) {
             </div>
           )}
 
-          {/* ── Messages list ──────────────────────────────────────────── */}
           {messages.map((msg) => (
             <div
               key={msg.id}
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: msg.role === "user" ? "flex-end" : "flex-start",
-              }}
+              className="flex flex-col"
+              style={{ alignItems: msg.role === "user" ? "flex-end" : "flex-start" }}
             >
               <div
+                className="text-sm leading-relaxed break-words px-4 py-3"
                 style={{
-                  maxWidth: msg.role === "user" ? "70%" : "85%",
-                  padding: "12px 16px",
-                  borderRadius: msg.role === "user"
-                    ? "18px 18px 4px 18px"
-                    : "18px 18px 18px 4px",
-                  background: msg.role === "user" ? "#6c63ff" : "#2a2d3e",
-                  color: msg.role === "user" ? "#ffffff" : "#e2e8f0",
-                  fontSize: "14px",
-                  lineHeight: "1.6",
-                  wordBreak: "break-word",
+                  maxWidth: msg.role === "user" ? "75%" : "85%",
+                  borderRadius: msg.role === "user" ? "18px 18px 4px 18px" : "18px 18px 18px 4px",
+                  backgroundColor: msg.role === "user" ? "var(--color-button)" : "var(--color-background)",
+                  border: msg.role === "user" ? "none" : "1px solid var(--color-border)",
+                  color: msg.role === "user" ? "var(--color-button-text)" : "var(--color-text-primary)",
                 }}
               >
                 {msg.text}
               </div>
-              {/* Sources are only shown for assistant messages */}
               {msg.role === "assistant" && <SourcesBlock sources={msg.sources} />}
             </div>
           ))}
 
-          {/* ── Typing indicator ───────────────────────────────────────── */}
           {isLoading && (
-            <div style={{ display: "flex", justifyContent: "flex-start" }}>
-              <div style={{
-                background: "#2a2d3e",
-                borderRadius: "18px 18px 18px 4px",
-              }}>
+            <div className="flex justify-start">
+              <div
+                className="border"
+                style={{
+                  backgroundColor: "var(--color-background)",
+                  borderColor: "var(--color-border)",
+                  borderRadius: "18px 18px 18px 4px",
+                }}
+              >
                 <TypingIndicator />
               </div>
             </div>
           )}
 
-          {/* Invisible sentinel div — we scroll to this after every new message */}
           <div ref={bottomRef} />
         </div>
 
-        {/* ── Input area ────────────────────────────────────────────────── */}
-        <div style={{
-          padding: "14px 16px",
-          borderTop: "1px solid #2a2d3e",
-          display: "flex",
-          gap: "10px",
-          alignItems: "center",
-          background: "#1a1d2e",
-        }}>
+        {/* Input bar fixed at bottom */}
+        <div
+          className="px-4 py-3.5 border-t flex gap-2.5 items-center"
+          style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-sidebar)" }}
+        >
           <input
             type="text"
             value={inputValue}
@@ -472,51 +423,12 @@ export default function ChatPanel({ paperId, pdfFile }) {
                 : "Ask anything about this paper…"
             }
             disabled={isLoading || indexStatus !== "ready"}
-            style={{
-              flex: 1,
-              background: "#0f1117",
-              border: "1px solid #2a2d3e",
-              borderRadius: "10px",
-              padding: "10px 14px",
-              color: "#e2e8f0",
-              fontSize: "14px",
-              outline: "none",
-              transition: "border-color 0.2s",
-              opacity: indexStatus !== "ready" ? 0.5 : 1,
-            }}
-            onFocus={(e) => { e.target.style.borderColor = "#6c63ff"; }}
-            onBlur={(e) => { e.target.style.borderColor = "#2a2d3e"; }}
+            className="input-surface flex-1 rounded-lg px-3.5 py-2.5 text-sm"
           />
           <button
             onClick={() => handleSend()}
             disabled={isLoading || indexStatus !== "ready" || !inputValue.trim()}
-            style={{
-              width: "42px",
-              height: "42px",
-              borderRadius: "10px",
-              border: "none",
-              background: (isLoading || indexStatus !== "ready" || !inputValue.trim())
-                ? "#2a2d3e"
-                : "#6c63ff",
-              color: "#fff",
-              cursor: (isLoading || indexStatus !== "ready" || !inputValue.trim())
-                ? "not-allowed"
-                : "pointer",
-              fontSize: "18px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0,
-              transition: "background 0.2s, box-shadow 0.2s",
-            }}
-            onMouseEnter={(e) => {
-              if (!e.currentTarget.disabled) {
-                e.currentTarget.style.boxShadow = "0 0 16px #6c63ff80";
-              }
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.boxShadow = "none";
-            }}
+            className="btn-primary w-10 h-10 rounded-lg text-base flex items-center justify-center flex-shrink-0 cursor-pointer"
             title="Send question"
           >
             ↑

@@ -1,13 +1,27 @@
 # backend/main.py
-import io                          
-import re   
+import asyncio
+import io
+import json
+import re
 import os
 import uuid
 
-from fastapi import FastAPI, File, Form, UploadFile, HTTPException
+import httpx
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 import fitz                        #PyMuPDF
 from pydantic import BaseModel
+from auth import get_current_user, router as auth_router
+from database import (
+    create_paper,
+    delete_user_paper,
+    get_user_paper,
+    init_db,
+    list_user_papers,
+    update_paper_failed,
+    update_paper_ready,
+)
 from nlp_utils import (
     split_into_sections,
     extract_keywords_tfidf,
@@ -15,10 +29,12 @@ from nlp_utils import (
     compute_stats,
 )
 from rag_utils import (
-    build_vector_index, 
-    generate_answer, 
-    get_collection_info, 
-    query_index
+    build_vector_index,
+    delete_vector_index,
+    generate_answer,
+    get_collection_info,
+    query_index,
+    stream_answer_sse,
 )
 
 
@@ -27,6 +43,9 @@ app = FastAPI(
     version="1.0.0",
     description="An AI-powered API for assisting with academic research, literature analysis, and research paper workflows.",
 )
+
+init_db()
+app.include_router(auth_router)
 
 # Add CORS middleware 
 app.add_middleware(
@@ -39,6 +58,100 @@ app.add_middleware(
     
 
 # SHARED HELPER FUNCTIONS
+MAX_PDF_PAGES = 500
+
+
+def extract_pdf_title(doc: fitz.Document, fallback_text: str) -> str:
+    """Prefer PDF metadata title or Page 1's largest-font text so authors aren't appended."""
+    meta_title = (doc.metadata or {}).get("title", "").strip()
+    if meta_title and not meta_title.lower().endswith(".pdf") and len(meta_title) > 3:
+        return meta_title
+
+    # Inspect Page 1 spans by font size; titles use the largest font on the first page
+    if len(doc) > 0:
+        spans = []
+        for block in doc[0].get_text("dict").get("blocks", []):
+            for line in block.get("lines", []):
+                for span in line.get("spans", []):
+                    text = span.get("text", "").strip()
+                    if text:
+                        spans.append((span.get("size", 0), text))
+        if spans:
+            max_size = max(size for size, _ in spans)
+            title_parts = [text for size, text in spans if size >= max_size - 0.5]
+            joined = " ".join(title_parts).strip()
+            if len(joined) > 3:
+                return joined
+
+    return guess_title(fallback_text)
+
+
+def extract_arxiv_id(raw_input: str) -> str | None:
+    """Extract an arXiv ID from a bare ID or arxiv.org URL."""
+    text = raw_input.strip()
+    # Matches modern IDs (e.g. 1706.03762 or 1706.03762v2) and legacy IDs (hep-th/9901001)
+    match = re.search(
+        r"(?:arxiv\.org/(?:abs|pdf)/)?(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+/\d{7}(?:v\d+)?)(?:\.pdf)?",
+        text,
+        re.IGNORECASE,
+    )
+    return match.group(1) if match else None
+
+
+def _process_pdf_sync(paper_id: str, user_id: int, file_bytes: bytes) -> None:
+    """Run CPU-heavy PDF extraction, NLP analysis, and vector indexing in a worker thread."""
+    doc = fitz.open(stream=io.BytesIO(file_bytes), filetype="pdf")
+    try:
+        page_count = len(doc)
+        if page_count > MAX_PDF_PAGES:
+            raise ValueError(f"PDF has {page_count} pages. Maximum allowed is {MAX_PDF_PAGES} pages.")
+
+        pages = [
+            (i + 1, clean_text(doc[i].get_text()))
+            for i in range(page_count)
+        ]
+        full_text_preview = "\n\n".join(text for _, text in pages if text)
+        title_guess = extract_pdf_title(doc, full_text_preview)
+    finally:
+        doc.close()
+
+    full_text = full_text_preview
+    if not full_text.strip():
+        raise ValueError("No text could be extracted. The PDF may be scanned/image-only.")
+
+    word_count = len(full_text.split())
+
+    sections = split_into_sections(full_text)
+    keywords = extract_keywords_tfidf(sections, top_n=8)
+    summary = generate_structured_summary(full_text, sections)
+    stats = compute_stats(full_text, sections)
+
+    build_vector_index(paper_id, user_id, pages)
+
+    analysis_payload = json.dumps({
+        "stats": stats,
+        "sections": sections,
+        "keywords": keywords,
+        "summary": summary,
+    })
+    update_paper_ready(
+        paper_id=paper_id,
+        title_guess=title_guess,
+        page_count=page_count,
+        word_count=word_count,
+        raw_text=full_text[:5000],
+        analysis_json=analysis_payload,
+    )
+
+
+async def process_pdf_background(paper_id: str, user_id: int, file_bytes: bytes) -> None:
+    """Offload CPU-bound ingestion to a thread so the async event loop stays responsive."""
+    try:
+        await asyncio.to_thread(_process_pdf_sync, paper_id, user_id, file_bytes)
+    except Exception as exc:
+        update_paper_failed(paper_id, str(exc))
+
+
 def extract_text_from_pdf(file_bytes: bytes) -> str:
     """
     Open a PDF from raw bytes using PyMuPDF and concatenate text from all pages into a single string.
@@ -89,62 +202,147 @@ def health_check():
     return {"status": "ok", "message": "Research Buddy API is running"}
 
 
-# PHASE 1 - /upload ENDPOINTS
+@app.get("/papers")
+def list_papers(current_user: dict = Depends(get_current_user)):
+    return {"papers": list_user_papers(current_user["id"])}
+
+
+@app.get("/papers/{paper_id}")
+def get_paper(paper_id: str, current_user: dict = Depends(get_current_user)):
+    paper = get_user_paper(paper_id, current_user["id"])
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found.")
+    raw_analysis = paper.pop("analysis_json", None)
+    paper["analysis"] = json.loads(raw_analysis) if raw_analysis else None
+    return paper
+
+
+@app.delete("/papers/{paper_id}")
+def delete_paper(paper_id: str, current_user: dict = Depends(get_current_user)):
+    deleted = delete_user_paper(paper_id, current_user["id"])
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Paper not found.")
+    delete_vector_index(paper_id)
+    return {"status": "deleted", "paper_id": paper_id}
+
+
+# PHASE 1 & 2 - /upload AND /papers/arxiv ENDPOINTS
 
 # PDF upload endpoint
-# accepts a PDF, extracts text, and returns basic metadata + a preview of the raw text
+# Validates PDF & 500-page limit, then processes text + analysis + indexing in the background
 @app.post("/upload")
-async def upload_pdf(file: UploadFile = File(...)):
+async def upload_pdf(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    current_user: dict = Depends(get_current_user),
+):
     if (
         file.content_type != "application/pdf"
-        or not file.filename.lower().endswith(".pdf")
+        and not file.filename.lower().endswith(".pdf")
     ):
         raise HTTPException(
             status_code=400,
             detail=f"Only PDF files are accepted. Got: {file.content_type}"
         )
 
-    file_bytes = await file.read()      #1 read the uploaded file's bytes into memory
-
-    pdf_stream = io.BytesIO(file_bytes) #2 converts raw PDF bytes into a file-like object in memory
+    file_bytes = await file.read()
 
     try:
-        doc = fitz.open(stream=pdf_stream, filetype="pdf") #3 opens the PDF using PyMuPDF, which can handle file-like objects directly
+        doc = fitz.open(stream=io.BytesIO(file_bytes), filetype="pdf")
+        page_count = len(doc)
+        doc.close()
     except Exception as e:
         raise HTTPException(
             status_code=422,
             detail=f"Could not parse PDF. The file may be corrupted. Error: {str(e)}"
         )
 
-    all_text_parts = []
-    for page_num in range(len(doc)):
-        page = doc[page_num]                        
-        page_text = page.get_text()                 
-        all_text_parts.append(page_text)
+    if page_count > MAX_PDF_PAGES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"PDF has {page_count} pages. Maximum allowed is {MAX_PDF_PAGES} pages."
+        )
 
-    raw_joined = "\n\n--- PAGE BREAK ---\n\n".join(all_text_parts)
-
-    full_text = clean_text(raw_joined)
-
-    word_count = len(full_text.split())
-
-    page_count = len(doc)
-
-    doc.close()
-
-    title_guess = guess_title(full_text)
     paper_id = make_paper_id(file.filename)
+    create_paper(
+        paper_id=paper_id,
+        user_id=current_user["id"],
+        filename=file.filename,
+        title_guess=file.filename,
+        page_count=page_count,
+        word_count=0,
+        status="processing",
+    )
+    background_tasks.add_task(process_pdf_background, paper_id, current_user["id"], file_bytes)
 
-    # Return the structured response
     return {
-        "status": "success",
+        "status": "processing",
         "paper_id": paper_id,
         "filename": file.filename,
-        "title_guess": title_guess,
         "page_count": page_count,
-        "word_count": word_count,
-        "raw_text": full_text[:5000],   # first 5000 chars as a preview on dashborad
-        "full_text": full_text,          
+    }
+
+
+class ArxivRequest(BaseModel):
+    arxiv_input: str
+
+
+@app.post("/papers/arxiv")
+async def import_arxiv_paper(
+    request: ArxivRequest,
+    background_tasks: BackgroundTasks,
+    current_user: dict = Depends(get_current_user),
+):
+    arxiv_id = extract_arxiv_id(request.arxiv_input)
+    if not arxiv_id:
+        raise HTTPException(status_code=400, detail="Invalid arXiv ID or URL.")
+
+    pdf_url = f"https://arxiv.org/pdf/{arxiv_id}.pdf"
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=30.0) as client:
+            resp = await client.get(pdf_url, headers={"User-Agent": "ResearchBuddy/1.0"})
+            if resp.status_code != 200 or not resp.content:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Could not download arXiv paper '{arxiv_id}' (HTTP {resp.status_code}).",
+                )
+            file_bytes = resp.content
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"arXiv request failed: {str(e)}")
+
+    try:
+        doc = fitz.open(stream=io.BytesIO(file_bytes), filetype="pdf")
+        page_count = len(doc)
+        doc.close()
+    except Exception as e:
+        raise HTTPException(status_code=422, detail=f"Downloaded arXiv file is not a valid PDF: {str(e)}")
+
+    if page_count > MAX_PDF_PAGES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"PDF has {page_count} pages. Maximum allowed is {MAX_PDF_PAGES} pages.",
+        )
+
+    filename = f"arxiv_{arxiv_id.replace('/', '_')}.pdf"
+    paper_id = make_paper_id(filename)
+    create_paper(
+        paper_id=paper_id,
+        user_id=current_user["id"],
+        filename=filename,
+        title_guess=f"arXiv:{arxiv_id}",
+        page_count=page_count,
+        word_count=0,
+        status="processing",
+    )
+    background_tasks.add_task(process_pdf_background, paper_id, current_user["id"], file_bytes)
+
+    return {
+        "status": "processing",
+        "paper_id": paper_id,
+        "filename": filename,
+        "page_count": page_count,
     }
 
 
@@ -153,7 +351,10 @@ async def upload_pdf(file: UploadFile = File(...)):
 # Full ML pipeline: extract text → split sections → TF-IDF keywords →
 # structured summary → stats. Returns everything in one JSON payload.
 @app.post("/analyze")
-async def analyze_paper(file: UploadFile = File(...)):
+async def analyze_paper(
+    file: UploadFile = File(...),
+    current_user: dict = Depends(get_current_user),
+):
     if not file.filename.endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are accepted.")
  
@@ -201,20 +402,27 @@ async def analyze_paper(file: UploadFile = File(...)):
 @app.post("/index")
 async def index_paper(
     paper_id: str = Form(...),
-    file: UploadFile = File(...)
+    file: UploadFile = File(...),
+    current_user: dict = Depends(get_current_user),
 ):
+    paper = get_user_paper(paper_id, current_user["id"])
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found.")
+
     file_bytes = await file.read()
 
     try:
-        text = extract_text_from_pdf(file_bytes)
+        doc = fitz.open(stream=io.BytesIO(file_bytes), filetype="pdf")
+        pages = [(i + 1, clean_text(doc[i].get_text())) for i in range(len(doc))]
+        doc.close()
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to read PDF: {str(e)}")
 
-    if not text.strip():
+    if not any(text.strip() for _, text in pages):
         raise HTTPException(status_code=422, detail="No extractable text in this PDF.")
 
     try:
-        chunks_indexed = build_vector_index(paper_id, text)
+        chunks_indexed = build_vector_index(paper_id, current_user["id"], pages)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Indexing failed: {str(e)}")
 
@@ -234,35 +442,32 @@ class AskRequest(BaseModel):
     question: str
 
 
-# PHASE 3 — /ask ENDPOINT
+# PHASE 4 — /ask SSE STREAMING ENDPOINT
 
-# Embeds the user's question, retrieves the top-4 most
-# relevant chunks from ChromaDB, then calls Gemini to generate a grounded answer
+# Embeds the user's question, retrieves the top-4 most relevant chunks from ChromaDB,
+# then streams Gemini's grounded answer + page citations over Server-Sent Events (SSE).
 @app.post("/ask")
-async def ask_question(request: AskRequest):
-   
+async def ask_question(
+    request: AskRequest,
+    current_user: dict = Depends(get_current_user),
+):
     if not request.question.strip():
         raise HTTPException(status_code=400, detail="Question cannot be empty.")
 
+    paper = get_user_paper(request.paper_id, current_user["id"])
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found.")
+
     try:
-        # Step 1: semantic search — find the 4 most relevant chunks
-        context_chunks = query_index(request.paper_id, request.question, top_k=4)
+        context_chunks = query_index(request.paper_id, current_user["id"], request.question, top_k=5)
     except ValueError as e:
-        # query_index raises ValueError if the paper hasn't been indexed yet
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Retrieval failed: {str(e)}")
 
-    try:
-        # Step 2: generation — Gemini reads the chunks and answers the question
-        answer = generate_answer(request.question, context_chunks)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Generation failed: {str(e)}")
-
-    return {
-        "question": request.question,
-        "answer": answer,
-        "sources": context_chunks,  
-        "status": "success",
-    }
+    return StreamingResponse(
+        stream_answer_sse(request.question, context_chunks),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
  

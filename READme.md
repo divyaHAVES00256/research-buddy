@@ -18,28 +18,26 @@
                               ╚═════╝  ╚═════╝ ╚═════╝ ╚═════╝    ╚═╝   
 ```
 
-### 🤖 AI-Powered Academic Paper Summarizer & Q&A Assistant
+### 🤖 Multi-User AI Academic Paper Summarizer & Streaming RAG Assistant
 
 <br/>
 
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.111.0-009688?style=for-the-badge&logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/React-19.2.6-61DAFB?style=for-the-badge&logo=react&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-8.0.12-646CFF?style=for-the-badge&logo=vite&logoColor=white)
-![TailwindCSS](https://img.shields.io/badge/Tailwind-4.3.0-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-Persistent-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
 ![ChromaDB](https://img.shields.io/badge/ChromaDB-0.5.0-FF6B35?style=for-the-badge)
-![Gemini](https://img.shields.io/badge/Gemini_2.5_Flash-API-4285F4?style=for-the-badge&logo=google&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini_2.5_Flash-SSE_Streaming-4285F4?style=for-the-badge&logo=google&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Render-2496ED?style=for-the-badge&logo=docker&logoColor=white)
 
 <br/>
 
-![Status](https://img.shields.io/badge/Status-Phase%203%20Complete-6c63ff?style=for-the-badge)
-![Phase](https://img.shields.io/badge/Phases-3%20of%204-10b981?style=for-the-badge)
-![License](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)
-![Platform](https://img.shields.io/badge/Platform-Web-e2e8f0?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-All%205%20Phases%20Complete-10b981?style=for-the-badge)
+![CI](https://img.shields.io/badge/GitHub_Actions-8_pytest_tests-6c63ff?style=for-the-badge&logo=githubactions&logoColor=white)
 
 <br/>
 
-> *Upload a research paper. Get summaries, keywords, and AI-powered Q&A — built for university students.*
+> *Upload a PDF or import from arXiv. Get TF-IDF keywords, structured summaries, and streaming RAG Q&A with page-level citations.*
 
 <br/>
 
@@ -47,204 +45,88 @@
 
 ---
 
-## 📑 Table of Contents
-
-- [What is Research Buddy?](#-what-is-research-buddy)
-- [Roadmap — 4 Phases](#-roadmap--4-phases)
-- [Phase 1 — PDF Upload & Extraction](#-phase-1--pdf-upload--extraction)
-- [Phase 2 — ML Analysis](#-phase-2--ml-analysis)
-- [Phase 3 — RAG Q&A](#-phase-3--rag-qa)
-- [Architecture](#-architecture)
-- [Tech Stack](#-tech-stack)
-- [File Structure](#-file-structure)
-- [Getting Started](#-getting-started)
-- [API Reference](#-api-reference)
-- [Built By](#-built-by)
-
----
-
 ## 🔬 What is Research Buddy?
 
-Research Buddy is a **full-stack AI assistant** for university students that makes dense academic papers accessible. Upload a paper — get back a plain-English summary, top keywords per section, reading statistics, and a chat interface to ask specific questions — all grounded in the actual paper text.
-
-```
-   Without Research Buddy                  With Research Buddy
-────────────────────────────          ────────────────────────────
-  📄 46-page PDF paper       ──►       📊 Auto-summary in seconds
-  😵 3 hours reading                   🏷️ TF-IDF keywords per section
-  🤔 Still confused                    📈 Word count, reading time
-  📝 Patchy notes                      💬 Ask questions, get grounded answers
-```
-
----
+Research Buddy is a **multi-user full-stack AI assistant** for students and researchers. Create an account, upload any PDF or import a paper directly by **arXiv ID/URL**, and get reading statistics, per-section TF-IDF keywords, a 5-part structured summary, and a **live-streaming RAG chat** grounded in the paper with **page-level citations**.
 
 | Phase | Feature | Status | Tech Added |
 |-------|---------|--------|------------|
-| **1** | PDF upload, text extraction, dark dashboard | ✅ Complete | FastAPI, PyMuPDF, React, Tailwind |
-| **2** | TF-IDF keyword extraction, structured summary, stats | ✅ Complete | scikit-learn, NLTK |
-| **3** | RAG Q&A — ask natural language questions about the paper | ✅ Complete | ChromaDB, sentence-transformers, Gemini 2.5 Flash |
-| **4** | Paper history, user auth, streaming, deployment | 🔜 Next | PostgreSQL, JWT, Vercel, Railway |
-
----
-
-## ✅ Phase 1 — PDF Upload & Extraction
-
-The foundation layer. Handles everything from the moment a user drops a file to the moment the server confirms it is readable.
-
-| Feature | Description |
-|---------|-------------|
-| **PDF Upload** | Drag-and-drop or click to select; validated client-side (type check) and server-side (text extractability) |
-| **Text Extraction** | PyMuPDF (`fitz`) reads every page and returns full Unicode text |
-| **Metadata** | Filename, word count, character count returned immediately |
-
----
-
-## ✅ Phase 2 — ML Analysis
-
-The intelligence layer. Everything runs locally using classical ML.
-
-| Feature | Description |
-|---------|-------------|
-| **Section Splitting** | Regex detects Abstract, Introduction, Methodology, Results, Conclusion headers. Falls back to 5 equal chunks if no headers found. |
-| **TF-IDF Keywords** | Top 8 keywords per section using `TfidfVectorizer` with bigram support. Sentences used as mini-corpus so IDF stays meaningful within a single document. |
-| **Structured Summary** | 5-field heuristic summary: Problem Statement, Methodology, Key Results, Limitations, Future Work — extracted by keyword-scanning sentences in each section. |
-| **Stats Bar** | Word count, sections found, reading time (÷ 200 wpm), total keywords — displayed as 4 stat cards. |
-
----
-
-## ✅ Phase 3 — RAG Q&A
-
-The most technically impressive part. After a paper is analyzed, a chat panel appears where users can ask natural language questions and receive answers grounded in the paper's actual content.
-
-### The RAG pipeline
-
-```
-PDF uploaded
-    │
-    ▼
-POST /index
-    ├── PyMuPDF extracts full text
-    ├── chunk_text() → ~300-word overlapping windows (50-word overlap)
-    ├── all-MiniLM-L6-v2 embeds each chunk → 384-d float vectors
-    └── ChromaDB stores chunks + embeddings in a named collection
-
-User asks a question
-    │
-    ▼
-POST /ask
-    ├── Embed question with the same model → 384-d vector
-    ├── ChromaDB cosine similarity search → top 4 most relevant chunks
-    ├── RAG prompt: "Answer ONLY from the context below..."
-    └── Gemini 2.5 Flash → grounded answer → chat bubble + collapsible sources
-```
-
-| Feature | Description |
-|---------|-------------|
-| **Semantic search** | Question embedded with the same model used for indexing; top-4 chunks retrieved by cosine similarity |
-| **Grounded answers** | Gemini 2.5 Flash answers using only retrieved context — hallucination-resistant by design |
-| **Collapsible sources** | Each answer shows the exact chunks Gemini read, with similarity score, as expandable cards |
+| **1** | Multi-user register/login, JWT auth, per-user isolation | ✅ Complete | `bcrypt`, `python-jose`, SQLite |
+| **2** | PDF upload, arXiv ID/URL import, non-blocking background jobs | ✅ Complete | `httpx`, `asyncio.to_thread`, `BackgroundTasks` |
+| **3** | Page-by-page chunking (`page_number` + `user_id`), TF-IDF, persistent ChromaDB | ✅ Complete | PyMuPDF, `scikit-learn`, `PersistentClient`, `all-MiniLM-L6-v2` |
+| **4** | Streaming Q&A over SSE with page-level citations via `fetch` | ✅ Complete | `StreamingResponse`, Gemini 2.5 Flash, `ReadableStream` |
+| **5** | Automated tests, CI pipeline, Docker & Render deployment | ✅ Complete | `pytest`, GitHub Actions, `Dockerfile`, `render.yaml` |
 
 ---
 
 ## 🏗️ Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                        BROWSER (Port 5173)                          │
-│                                                                     │
-│  ┌───────────┐  ┌──────────────────────────────────────────────┐    │
-│  │  Sidebar  │  │              Dashboard Page                  │    │
-│  │           │  │                                              │    │
-│  │ Nav links │  │  UploadZone ──► POST /api/upload             │    │
-│  │ Phase bar │  │             └──► POST /api/analyze           │    │
-│  └───────────┘  │                                              │    │
-│                 │  ── Phase 1 + 2 results ──────────────────   │    │
-│                 │  PaperCard · StatsBar · Keywords · Summary   │    │
-│                 │                                              │    │
-│                 │  ── RAG · Phase 3 ─────────────────────────  │    │
-│                 │  ChatPanel ──► POST /api/index (on mount)    │    │
-│                 │            └──► POST /api/ask  (per question)│    │
-│                 └──────────────────────────────────────────────┘    │
-└──────────────────────────────│──────────────────────────────────────┘
-                               │
-┌──────────────────────────────▼──────────────────────────────────────┐
-│                     FASTAPI SERVER (Port 8000)                      │
-│                                                                     │
-│  main.py                                                            │
-│  ├── GET  /           health check                                  │
-│  ├── POST /upload     PyMuPDF → Phase 1 metadata                    │
-│  ├── POST /analyze    PyMuPDF → nlp_utils pipeline → Phase 2         │
-│  ├── POST /index      PyMuPDF → rag_utils.build_vector_index()      │
-│  └── POST /ask        rag_utils.query_index() + generate_answer()   │
-│                                                                     │
-│       ┌────────────────────────┐    ┌──────────────────────────┐    │
-│       │      rag_utils.py      │    │       nlp_utils.py       │    │
-│       │  chunk_text()          │    │  split_into_sections()   │    │
-│       │  build_vector_index()  │    │  extract_keywords_tfidf()│    │
-│       │  query_index()         │    │  generate_summary()      │    │
-│       │  generate_answer()     │    │  compute_stats()         │    │
-│       │  [sentence-transformers│    └──────────────────────────┘    │
-│       │   ChromaDB · Gemini]   │                                    │
-│       └────────────────────────┘                                    │
-└─────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────┐
+│                         BROWSER (Port 5173)                             │
+│                                                                         │
+│  AuthForm (JWT in localStorage) ──► POST /api/auth/register | /login    │
+│                                                                         │
+│  ┌─────────────┐  ┌──────────────────────────────────────────────────┐  │
+│  │   Sidebar   │  │               Dashboard / Tabs                   │  │
+│  │ • Dashboard │  │  /         UploadZone (PDF + arXiv) + Analysis   │  │
+│  │ • History   │  │  /history  Saved papers list + Open / Delete     │  │
+│  │ • Q&A Chat  │  │  /chat     Paper selector + SSE ChatPanel        │  │
+│  │ • Settings  │  │  /settings Account, live backend health, logout  │  │
+│  └─────────────┘  └──────────────────────────────────────────────────┘  │
+└──────────────────────────────────│──────────────────────────────────────┘
+                                   │ Authorization: Bearer <JWT>
+┌──────────────────────────────────▼──────────────────────────────────────┐
+│                       FASTAPI SERVER (Port 8000)                        │
+│                                                                         │
+│  auth.py       ──► /auth/register, /auth/login, /auth/me (bcrypt + JWT) │
+│  database.py   ──► SQLite (users, papers) with user_id isolation        │
+│  main.py       ──► /upload, /papers/arxiv, /papers, /papers/{id}, /ask  │
+│                    └── BackgroundTasks + asyncio.to_thread()            │
+│  nlp_utils.py  ──► Section splitter, TF-IDF keywords, heuristic summary │
+│  rag_utils.py  ──► Page-aware chunking → all-MiniLM-L6-v2 → ChromaDB    │
+│                    └── PersistentClient + user_id filter + Gemini SSE   │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
-
----
-
-## 🛠️ Tech Stack
-
-| Layer | Technology | Version | Why This Choice |
-|-------|-----------|---------|-----------------|
-| 🐍 Language | Python | 3.11+ | Rich AI/ML ecosystem, async support |
-| ⚡ API Framework | FastAPI | 0.111.0 | Async-native, Pydantic validation, auto-docs at `/docs` |
-| 🚀 ASGI Server | Uvicorn | 0.29.0 | Production-grade async server, `--reload` for dev |
-| 📄 PDF Parser | PyMuPDF | 1.26.7 | Reliable PDF text extraction with fast page iteration |
-| 🧠 ML / NLP | scikit-learn | 1.4.2 | `TfidfVectorizer` — keyword extraction, no LLM cost |
-| 🗂️ Vector DB | ChromaDB | 0.5.0 | Embedded, zero-config, no server to run |
-| 🔡 Embeddings | sentence-transformers | 3.0.0 | Local `all-MiniLM-L6-v2` — free, fast, 384-d vectors |
-| ✨ LM | Gemini 2.5 Flash | — | Grounded answer generation via the Google GenAI SDK |
-| 🔑 Config | python-dotenv | 1.0.1 | Keeps API keys out of source code and git |
-| ⚛️ UI Framework | React | 19.2.6 | Component model, hooks, modern frontend tooling |
-| ⚡ Build Tool | Vite | 8.0.12 | Fast dev server and build pipeline |
-| 🎨 CSS Framework | TailwindCSS | 4.3.0 | Utility-first styling with Vite integration |
 
 ---
 
 ## 📁 File Structure
 
 ```
-research-buddy/
+research_buddy/
+├── .github/workflows/ci.yml   ← GitHub Actions CI (runs 8 pytest tests on push)
+├── Dockerfile                 ← Container image for FastAPI backend
+├── .dockerignore
+├── render.yaml                ← Render Docker service blueprint
+├── READme.md
 │
-├── 📄 .gitignore
-├── 📄 README.md
+├── backend/
+│   ├── main.py                ← FastAPI endpoints, background ingestion, SSE /ask
+│   ├── auth.py                ← bcrypt password hashing, JWT creation & get_current_user
+│   ├── database.py            ← SQLite schema & user-scoped CRUD helpers
+│   ├── nlp_utils.py           ← Section splitting, TF-IDF keywords, summary, stats
+│   ├── rag_utils.py           ← Page-aware chunking, PersistentClient, Gemini SSE
+│   ├── requirements.txt
+│   ├── .env                   ← GEMINI_API_KEY & JWT_SECRET (never committed)
+│   └── tests/
+│       └── test_app.py        ← 8 pytest tests (auth, isolation, arXiv, speed, SSE)
 │
-├── 🐍 backend/
-│   ├── main.py           ← GET /, POST /upload, /analyze, /index, /ask
-│   ├── nlp_utils.py      ← TF-IDF, section splitting, summary generation, stats
-│   ├── rag_utils.py      ← Phase 3 chunking, embeddings, ChromaDB, Gemini
-│   ├── .env              ← Phase 3 GEMINI_API_KEY — never committed
-│   └── requirements.txt
-│
-└── ⚛️  frontend/
-    ├── index.html
-    ├── vite.config.js
-    ├── tailwind.config.js
-    │
+└── frontend/
+    ├── vite.config.js         ← Proxies /api/* → http://localhost:8000
     └── src/
-        ├── App.jsx
-        ├── index.css
-        │
+        ├── App.jsx            ← Routes: /, /history, /chat, /settings
         ├── pages/
-        │   └── Dashboard.jsx          ← orchestrates all phases, state management
-        │
+        │   └── Dashboard.jsx  ← Orchestrates auth, upload/arXiv, polling, tabs
         └── components/
-            ├── Sidebar.jsx            ← navigation
-            ├── UploadZone.jsx         ← drag-and-drop file input
-            ├── PaperCard.jsx          ← Phase 1 metadata display
-            ├── StatsBar.jsx           ← Phase 2 stats (words, sections, reading time)
-            ├── KeywordsPanel.jsx      ← Phase 2 TF-IDF keyword chips by section
-            ├── SummaryPanel.jsx       ← Phase 2 5-field expandable summary
-            └── ChatPanel.jsx          ← Phase 3 full RAG chat interface
+            ├── AuthForm.jsx   ← Login & Register UI
+            ├── Sidebar.jsx    ← Navigation across Dashboard, History, Chat, Settings
+            ├── UploadZone.jsx ← Drag-and-drop PDF upload + arXiv ID/URL import
+            ├── PaperCard.jsx  ← Paper metadata card
+            ├── StatsBar.jsx   ← Word count, sections, reading time, keyword count
+            ├── KeywordsPanel.jsx ← Per-section TF-IDF keyword chips
+            ├── SummaryPanel.jsx  ← 5-field collapsible heuristic summary
+            └── ChatPanel.jsx  ← Fetch SSE streaming chat + expandable page citations
 ```
 
 ---
@@ -252,160 +134,63 @@ research-buddy/
 ## 🚀 Getting Started
 
 ### Prerequisites
+* Python 3.10+
+* Node.js 18+
+* A Gemini API key from [Google AI Studio](https://aistudio.google.com/app/apikey)
 
-```bash
-python --version   # 3.11+ required
-node --version     # 18+ required
+### 1 — Environment Variables
+Create `backend/.env`:
+```env
+GEMINI_API_KEY=your_gemini_api_key_here
+JWT_SECRET=your_long_random_jwt_secret_here
 ```
 
-### 1 — Clone
-
-```bash
-git clone https://github.com/your-username/research-buddy.git
-cd research-buddy
-```
-
-### 2 — Gemini API Key 
-
-1. Go to **https://aistudio.google.com/app/apikey** → create a key (no credit card needed)
-2. Create `backend/.env`:
-```
-GEMINI_API_KEY=your_key_here
-```
-
-### 3 — Backend
-
-```bash
+### 2 — Backend
+```powershell
 cd backend
 python -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
+.\venv\Scripts\activate
 pip install -r requirements.txt
-# ⚠️ First run downloads all-MiniLM-L6-v2 (~90MB) — cached after that
 uvicorn main:app --reload --port 8000
 ```
+Open `http://localhost:8000/docs` to inspect all API endpoints.
 
-✅ Confirm: `http://localhost:8000/docs` shows 5 endpoints.
-
-### 4 — Frontend
-
-```bash
+### 3 — Frontend
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
+Open `http://localhost:5173`, register an account, and upload a PDF or paste an arXiv ID (e.g., `1706.03762`).
 
-🌐 Open **http://localhost:5173** — upload any academic PDF.
+---
 
-> **Phase 3 tip:** After uploading, wait for the chat panel badge to turn green ("Ready") before typing a question — ChromaDB is building the vector index in the background.
+## 🧪 Running Tests & Docker
+
+```powershell
+# Run the 8 pytest tests
+backend\venv\Scripts\python.exe -m pytest backend\tests\test_app.py -v
+
+# Build & run with Docker
+docker build -t research-buddy .
+docker run -p 8000:8000 --env-file backend/.env research-buddy
+```
+
+> **Render Deployment Note:** Free-tier container filesystems reset on sleep/redeploy. Mount a Render Persistent Disk and set `DATABASE_PATH=/data/research_buddy.db` and `CHROMA_PATH=/data/chroma_db` to preserve SQLite and ChromaDB data across deploys.
 
 ---
 
 ## 📡 API Reference
 
-### `GET /`
-Health check — confirms the server is running.
-
-### `POST /upload`
-Extracts text and metadata from a PDF. Phase 1.
-
-**Request:** `multipart/form-data`, field `file`
-
-```json
-{
-  "filename": "paper.pdf",
-  "char_count": 58302,
-  "word_count": 9241,
-  "status": "uploaded"
-}
-```
-
-### `POST /analyze`
-Full ML pipeline — section splitting, TF-IDF keywords, structured summary, stats. Phase 2.
-
-```json
-{
-  "filename": "paper.pdf",
-  "stats": { "word_count": 9241, "section_count": 5, "reading_time_minutes": 46 },
-  "keywords": { "abstract": ["attention mechanism", "sequence transduction"] },
-  "summary": {
-    "problem_statement": "...",
-    "methodology": "...",
-    "key_results": "...",
-    "limitations": "...",
-    "future_work": "..."
-  },
-  "status": "analyzed"
-}
-```
-
-### `POST /index` 
-Chunks the paper, embeds each chunk with `all-MiniLM-L6-v2`, stores in ChromaDB. Phase 3.
-
-```json
-{
-  "paper_id": "attention_is_all_you_need",
-  "chunks_indexed": 87,
-  "collection_exists": true,
-  "status": "indexed"
-}
-```
-
-### `POST /ask` 
-Embeds the question, retrieves the top-4 similar chunks, calls Gemini to generate a grounded answer. Phase 3.
-
-```json
-{
-  "question": "What dataset was used?",
-  "answer": "The authors trained on the WMT 2014 English-German dataset...",
-  "sources": [
-    { "text": "We trained on the standard WMT 2014...", "chunk_index": 34, "distance": 0.18 }
-  ],
-  "status": "success"
-}
-```
-
----
-
-## 📋 .gitignore Reference
-
-| Pattern | Reason |
-|---------|--------|
-| `venv/` | Python virtual environment — rebuilt per developer |
-| `__pycache__/` | Auto-generated bytecode |
-| `.env` | API keys — never commit |
-| `node_modules/` | npm packages — restored via `npm install` |
-| `frontend/dist/` | Vite build output |
-| `*.pdf` | User-uploaded files — never commit user data |
-| `chroma_db/` | Vector database files |
-
----
-
-<div align="center">
-
----
-
-### 💜 Built By
-
-```
-                                            ██████╗ ██╗██╗   ██╗██╗   ██╗ █████╗ 
-                                            ██╔══██╗██║██║   ██║╚██╗ ██╔╝██╔══██╗
-                                            ██║  ██║██║██║   ██║ ╚████╔╝ ███████║
-                                            ██║  ██║██║╚██╗ ██╔╝  ╚██╔╝  ██╔══██║
-                                            ██████╔╝██║ ╚████╔╝    ██║   ██║  ██║
-                                            ╚═════╝ ╚═╝  ╚═══╝     ╚═╝   ╚═╝  ╚═╝
-```
-BTech CSE · Netaji Subhas University Of Technology, Delhi
-
-<br/>
-
-![NSUT](https://img.shields.io/badge/NSUT-Delhi-6c63ff?style=for-the-badge)
-![BTech](https://img.shields.io/badge/BTech-CSE-10b981?style=for-the-badge)
-![Made with](https://img.shields.io/badge/Made%20with-💜-e2e8f0?style=for-the-badge)
-
-<br/>
-
-*Project · Building something that matters for students*
-
----
-
-</div>
+| Method | Endpoint | Auth | Description |
+|--------|----------|------|-------------|
+| `GET` | `/` | No | Health check |
+| `POST` | `/auth/register` | No | Register user & return JWT |
+| `POST` | `/auth/login` | No | Verify credentials & return JWT |
+| `GET` | `/auth/me` | JWT | Return current user profile |
+| `POST` | `/upload` | JWT | Upload PDF; runs extraction, TF-IDF & indexing in background |
+| `POST` | `/papers/arxiv` | JWT | Import PDF by arXiv ID or URL; processes in background |
+| `GET` | `/papers` | JWT | List current user's papers |
+| `GET` | `/papers/{paper_id}` | JWT | Get paper status (`processing` / `ready` / `failed`), metadata & analysis |
+| `DELETE` | `/papers/{paper_id}` | JWT | Delete paper from SQLite and ChromaDB |
+| `POST` | `/ask` | JWT | Stream grounded RAG answer + page citations over SSE (`text/event-stream`) |

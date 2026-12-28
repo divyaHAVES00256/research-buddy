@@ -1,6 +1,7 @@
 // frontend/src/pages/Dashboard.jsx
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
 import Sidebar from "../components/Sidebar";
 import UploadZone from "../components/UploadZone";
@@ -9,9 +10,59 @@ import StatsBar     from "../components/StatsBar";
 import KeywordsPanel from "../components/KeywordsPanel";
 import SummaryPanel  from "../components/SummaryPanel";
 import ChatPanel from "../components/ChatPanel";
- 
+import AuthForm from "../components/AuthForm";
+import LandingPage from "../components/LandingPage";
+
+const PAGE_HEADERS = {
+  "/": {
+    title: "Paper Dashboard",
+    subtitle: "Upload a PDF or import from arXiv to summarize and analyze",
+  },
+  "/history": {
+    title: "Paper History",
+    subtitle: "Revisit, chat with, or remove your saved papers",
+  },
+  "/chat": {
+    title: "Q&A Chat",
+    subtitle: "Ask questions and verify answers with page citations",
+  },
+  "/settings": {
+    title: "Settings",
+    subtitle: "Manage your account and check service status",
+  },
+};
 
 export default function Dashboard() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const activeTab = location.pathname;
+  const pageHeader = PAGE_HEADERS[activeTab] || PAGE_HEADERS["/"];
+
+  const [token, setToken] = useState(() => localStorage.getItem("rb_token"));
+  const [authView, setAuthView] = useState("landing"); // "landing" | "login" | "register"
+  const [user, setUser] = useState(() => {
+    const saved = localStorage.getItem("rb_user");
+    return saved ? JSON.parse(saved) : null;
+  });
+  const [paperHistory, setPaperHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [apiStatus, setApiStatus] = useState("checking");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  function handleAuthSuccess(data) {
+    localStorage.setItem("rb_token", data.access_token);
+    localStorage.setItem("rb_user", JSON.stringify(data.user));
+    setToken(data.access_token);
+    setUser(data.user);
+  }
+
+  function handleLogout() {
+    localStorage.removeItem("rb_token");
+    localStorage.removeItem("rb_user");
+    setToken(null);
+    setUser(null);
+    handleReset();
+  }
   //PHASE1
   // Track the current upload workflow state: "idle" | "uploading" | "success" | "error"
   const [uploadState, setUploadState] = useState("idle");
@@ -37,8 +88,106 @@ export default function Dashboard() {
   const [showAnalysis, setShowAnalysis] = useState(false);
 
   //PHASE3
-  // Stores the raw File object so ChatPanel can call /api/index 
+  // Stores the raw File object if uploaded locally
   const [pdfFile, setPdfFile] = useState(null);
+  const pollTimerRef = useRef(null);
+
+  useEffect(() => {
+    if (!token) return;
+    fetchPaperHistory();
+    if (activeTab === "/settings") {
+      axios
+        .get("/api/")
+        .then(() => setApiStatus("online"))
+        .catch(() => setApiStatus("offline"));
+    }
+  }, [activeTab, token]);
+
+  async function handleDeletePaper(id) {
+    if (!window.confirm("Remove this paper from your library?")) return;
+    try {
+      await axios.delete(`/api/papers/${id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setPaperHistory((prev) => prev.filter((p) => p.id !== id));
+      if (paperId === id) {
+        handleReset();
+      }
+    } catch (err) {
+      if (err.response?.status === 401) handleLogout();
+    }
+  }
+
+  async function fetchPaperHistory() {
+    setHistoryLoading(true);
+    try {
+      const res = await axios.get("/api/papers", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setPaperHistory(res.data.papers || []);
+    } catch (err) {
+      if (err.response?.status === 401) handleLogout();
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  async function openSavedPaper(id, targetRoute = "/") {
+    try {
+      const res = await axios.get(`/api/papers/${id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const paper = res.data;
+      setPaperId(paper.id);
+      setPaperData(paper);
+      setAnalysisData(paper.analysis);
+      setAnalysisState(paper.status === "ready" ? "success" : "idle");
+      setUploadState(paper.status === "ready" ? "success" : paper.status);
+      setShowAnalysis(paper.status === "ready");
+      navigate(targetRoute);
+    } catch (err) {
+      if (err.response?.status === 401) handleLogout();
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+    };
+  }, []);
+
+  function startPollingPaper(id, authToken) {
+    if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+
+    pollTimerRef.current = setInterval(async () => {
+      try {
+        const res = await axios.get(`/api/papers/${id}`, {
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+        const paper = res.data;
+
+        if (paper.status === "ready") {
+          clearInterval(pollTimerRef.current);
+          pollTimerRef.current = null;
+          setPaperData(paper);
+          setAnalysisData(paper.analysis);
+          setAnalysisState("success");
+          setUploadState("success");
+          setTimeout(() => setShowAnalysis(true), 80);
+        } else if (paper.status === "failed") {
+          clearInterval(pollTimerRef.current);
+          pollTimerRef.current = null;
+          setErrorMsg(paper.error_message || "Background processing failed.");
+          setUploadState("error");
+        }
+      } catch (err) {
+        if (err.response?.status === 401) {
+          clearInterval(pollTimerRef.current);
+          handleLogout();
+        }
+      }
+    }, 1500);
+  }
 
   // Called by UploadZone when the user drops or selects a PDF file
   async function handleFileUpload(file) {
@@ -49,32 +198,27 @@ export default function Dashboard() {
     setAnalysisState("idle");
     setAnalysisError("");
     setShowAnalysis(false);
-    
-    // FormData is the browser API for encoding multipart/form-data.
+
     const formData = new FormData();
     formData.append("file", file);
-
     setPdfFile(file);
 
     try {
-      // POST to /api/upload 
-      // Phase 1: text extraction preview 
       const uploadResponse = await axios.post("/api/upload", formData, {
         headers: {
           "Content-Type": "multipart/form-data",
+          Authorization: `Bearer ${token}`,
         },
       });
-      setPaperData(uploadResponse.data);
-      setPaperId(uploadResponse.data.paper_id);
-      setUploadState("success");
-
-      // POST to /api/analyze
-      // Phase 2: kick off ML analysis immediately after upload succeeds
-      // We re-create FormData because the original stream was already consumed
-      runAnalysis(file);
-
+      const id = uploadResponse.data.paper_id;
+      setPaperId(id);
+      setUploadState("processing");
+      startPollingPaper(id, token);
     } catch (err) {
-      // If there's no response (network error), fall back to a generic message
+      if (err.response?.status === 401) {
+        handleLogout();
+        return;
+      }
       const detail =
         err.response?.data?.detail ||
         "Upload failed. Make sure the backend is running.";
@@ -83,26 +227,33 @@ export default function Dashboard() {
     }
   }
 
-  async function runAnalysis(file) {
-    setAnalysisState("loading");
- 
-    const formData = new FormData();
-    formData.append("file", file);
- 
+  async function handleArxivImport(arxivInput) {
+    setPaperData(null);
+    setErrorMsg("");
+    setUploadState("uploading");
+    setAnalysisData(null);
+    setAnalysisState("idle");
+    setAnalysisError("");
+    setShowAnalysis(false);
+    setPdfFile(null);
+
     try {
-      const analysisResponse = await axios.post("/api/analyze", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      setAnalysisData(analysisResponse.data);
-      setAnalysisState("success");
-      // Small delay so the fade-in feels intentional, not an instant layout shift
-      setTimeout(() => setShowAnalysis(true), 80);
+      const res = await axios.post(
+        "/api/papers/arxiv",
+        { arxiv_input: arxivInput },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      const id = res.data.paper_id;
+      setPaperId(id);
+      setUploadState("processing");
+      startPollingPaper(id, token);
     } catch (err) {
-      const detail =
-        err.response?.data?.detail ||
-        "Analysis failed. The paper may be too short or image-only.";
-      setAnalysisError(detail);
-      setAnalysisState("error");
+      if (err.response?.status === 401) {
+        handleLogout();
+        return;
+      }
+      setErrorMsg(err.response?.data?.detail || "arXiv import failed.");
+      setUploadState("error");
     }
   }
 
@@ -119,58 +270,357 @@ export default function Dashboard() {
     setPdfFile(null);
   }
 
+  if (!token) {
+    if (authView === "landing") {
+      return (
+        <LandingPage
+          onGetStarted={() => setAuthView("register")}
+          onSignIn={() => setAuthView("login")}
+        />
+      );
+    }
+    return (
+      <AuthForm
+        initialMode={authView}
+        onAuthSuccess={handleAuthSuccess}
+        onBack={() => setAuthView("landing")}
+      />
+    );
+  }
+
    return (
     <div className="flex h-screen overflow-hidden">
  
-      {/* Left sidebar */}
-      <Sidebar />
+      {/* Left sidebar (drawer on mobile, fixed column on md+) */}
+      <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
  
       {/* Main content area */}
-      <main className="flex-1 flex flex-col overflow-hidden">
+      <main className="flex-1 flex flex-col overflow-hidden min-w-0">
  
-        {/* Top header bar — kept exactly from Phase 1 */}
+        {/* Top header bar — unique title & subtitle per page */}
         <header
-          className="flex items-center justify-between px-8 py-4 border-b"
-          style={{ borderColor: "#2a2d3e", backgroundColor: "#1a1d27" }}
+          className="flex items-center justify-between gap-3 px-4 sm:px-8 py-4 border-b"
+          style={{ borderColor: "var(--color-border)", backgroundColor: "var(--color-sidebar)" }}
         >
-          <div>
-            <h1 className="text-xl font-semibold" style={{ color: "#e2e8f0" }}>
-              Paper Dashboard
-            </h1>
-            <p className="text-sm mt-0.5" style={{ color: "#94a3b8" }}>
-              Upload a research paper to extract its content
-            </p>
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="md:hidden p-2 rounded-lg border cursor-pointer hover:bg-white/5"
+              style={{ borderColor: "var(--color-border)", color: "var(--color-text-secondary)" }}
+              aria-label="Open navigation"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">
+                <line x1="3" y1="6" x2="21" y2="6" strokeLinecap="round" />
+                <line x1="3" y1="12" x2="21" y2="12" strokeLinecap="round" />
+                <line x1="3" y1="18" x2="21" y2="18" strokeLinecap="round" />
+              </svg>
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-semibold truncate" style={{ color: "var(--color-text-primary)" }}>
+                {pageHeader.title}
+              </h1>
+              <p className="text-xs sm:text-sm mt-0.5 truncate" style={{ color: "var(--color-text-secondary)" }}>
+                {pageHeader.subtitle}
+              </p>
+            </div>
           </div>
  
-          {/* Phase badge — updated to reflect Phase 3 */}
-          <span
-            className="text-xs font-medium px-3 py-1 rounded-full"
-            style={{ backgroundColor: "#6c63ff20", color: "#6c63ff" }}
-          >
-            Phase 3 · RAG Chat
-          </span>
+          {/* User info + logout */}
+          <div className="flex items-center gap-3 flex-shrink-0">
+            {user?.email && (
+              <span className="hidden sm:inline text-xs" style={{ color: "var(--color-text-secondary)" }}>
+                {user.email}
+              </span>
+            )}
+            <button
+              onClick={handleLogout}
+              className="text-xs font-medium px-3 py-1.5 rounded-lg border cursor-pointer transition-colors hover:bg-white/5"
+              style={{
+                borderColor: "var(--color-border)",
+                backgroundColor: "var(--color-surface)",
+                color: "var(--color-text-primary)",
+              }}
+            >
+              Logout
+            </button>
+          </div>
         </header>
  
-        {/* Scrollable page body */}
-        <div className="flex-1 overflow-y-auto p-8 space-y-6">
- 
+        {/* Scrollable page body (Chat tab uses full height) */}
+        <div
+          className={
+            activeTab === "/chat"
+              ? "flex-1 min-h-0 flex flex-col p-4 sm:p-6 gap-4"
+              : "flex-1 overflow-y-auto p-4 sm:p-8 space-y-6"
+          }
+        >
+
+          {/* ── PAPER HISTORY TAB ─────────────────────────────────────────── */}
+          {activeTab === "/history" && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-semibold" style={{ color: "var(--color-text-primary)" }}>
+                  Your Saved Papers
+                </h2>
+                <button
+                  onClick={fetchPaperHistory}
+                  className="text-xs px-3 py-1.5 rounded-lg border cursor-pointer hover:bg-white/5"
+                  style={{ borderColor: "var(--color-border)", color: "var(--color-text-secondary)" }}
+                >
+                  Refresh
+                </button>
+              </div>
+
+              {historyLoading ? (
+                <p className="text-sm" style={{ color: "var(--color-text-secondary)" }}>Loading papers…</p>
+              ) : paperHistory.length === 0 ? (
+                <div
+                  className="rounded-xl border p-8 text-center text-sm"
+                  style={{
+                    backgroundColor: "var(--color-surface)",
+                    borderColor: "var(--color-border)",
+                    color: "var(--color-text-secondary)",
+                  }}
+                >
+                  No papers uploaded yet. Go to Dashboard to upload a PDF or import from arXiv.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {paperHistory.map((p) => {
+                    const statusStyle =
+                      p.status === "ready"
+                        ? { bg: "var(--color-success-soft)", fg: "var(--color-success)" }
+                        : p.status === "failed"
+                        ? { bg: "var(--color-error-soft)", fg: "var(--color-error)" }
+                        : { bg: "var(--color-warning-soft)", fg: "var(--color-warning)" };
+                    return (
+                      <div
+                        key={p.id}
+                        className="rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                        style={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-border)" }}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <p className="text-sm font-semibold" style={{ color: "var(--color-text-primary)" }}>
+                              {p.title_guess || p.filename}
+                            </p>
+                            <span
+                              className="text-[11px] font-medium px-2 py-0.5 rounded-full capitalize"
+                              style={{ backgroundColor: statusStyle.bg, color: statusStyle.fg }}
+                            >
+                              {p.status}
+                            </span>
+                          </div>
+                          <p className="text-xs mt-1" style={{ color: "var(--color-text-secondary)" }}>
+                            {p.filename} · {p.page_count ?? "?"} pages · {(p.word_count ?? 0).toLocaleString()} words
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2 flex-shrink-0">
+                          {p.status === "ready" && (
+                            <>
+                              <button
+                                onClick={() => openSavedPaper(p.id, "/chat")}
+                                className="btn-primary text-xs px-3.5 py-1.5 rounded-lg font-semibold cursor-pointer"
+                              >
+                                Open Chat
+                              </button>
+                              <button
+                                onClick={() => openSavedPaper(p.id, "/")}
+                                className="text-xs px-3 py-1.5 rounded-lg border font-medium cursor-pointer hover:bg-white/5"
+                                style={{ borderColor: "var(--color-border)", color: "var(--color-text-primary)" }}
+                              >
+                                View Summary
+                              </button>
+                            </>
+                          )}
+                          <button
+                            onClick={() => handleDeletePaper(p.id)}
+                            className="text-xs px-3 py-1.5 rounded-lg font-medium cursor-pointer transition-colors"
+                            style={{ color: "var(--color-text-secondary)" }}
+                            onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-error)")}
+                            onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text-secondary)")}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Q&A CHAT TAB ──────────────────────────────────────────────── */}
+          {activeTab === "/chat" && (
+            <div className="flex-1 min-h-0 flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 flex-shrink-0">
+                <span className="text-sm font-medium" style={{ color: "var(--color-text-secondary)" }}>
+                  Active Paper
+                </span>
+                {paperHistory.filter((p) => p.status === "ready").length > 0 && (
+                  <select
+                    value={paperId || ""}
+                    onChange={(e) => e.target.value && openSavedPaper(e.target.value, "/chat")}
+                    className="input-surface rounded-lg px-3 py-1.5 text-sm max-w-full sm:max-w-md"
+                  >
+                    <option value="">Select a paper…</option>
+                    {paperHistory
+                      .filter((p) => p.status === "ready")
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.title_guess || p.filename}
+                        </option>
+                      ))}
+                  </select>
+                )}
+              </div>
+
+              {paperId && analysisState === "success" ? (
+                <ChatPanel
+                  key={paperId}
+                  paperId={paperId}
+                  pdfFile={pdfFile}
+                  token={token}
+                  alreadyIndexed={true}
+                  fullHeight={true}
+                />
+              ) : (
+                <div
+                  className="rounded-xl border p-8 text-center text-sm"
+                  style={{
+                    backgroundColor: "var(--color-surface)",
+                    borderColor: "var(--color-border)",
+                    color: "var(--color-text-secondary)",
+                  }}
+                >
+                  Select a ready paper above (or upload one on Dashboard) to start chatting.
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── SETTINGS TAB ──────────────────────────────────────────────── */}
+          {activeTab === "/settings" && (
+            <div className="space-y-6 max-w-2xl">
+              <div
+                className="rounded-xl border p-6 space-y-4"
+                style={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-border)" }}
+              >
+                <h3 className="text-sm font-semibold" style={{ color: "var(--color-text-primary)" }}>
+                  Account
+                </h3>
+                <div
+                  className="rounded-lg border p-3.5"
+                  style={{ backgroundColor: "var(--color-background)", borderColor: "var(--color-border)" }}
+                >
+                  <p className="text-xs" style={{ color: "var(--color-text-secondary)" }}>Signed in as</p>
+                  <p className="text-sm font-medium mt-0.5 truncate" style={{ color: "var(--color-text-primary)" }}>
+                    {user?.email}
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className="rounded-xl border p-6 space-y-4"
+                style={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-border)" }}
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold" style={{ color: "var(--color-text-primary)" }}>
+                    Library &amp; Service
+                  </h3>
+                  <span
+                    className="text-xs px-2.5 py-0.5 rounded-full font-medium"
+                    style={{
+                      backgroundColor: apiStatus === "online" ? "var(--color-success-soft)" : "var(--color-error-soft)",
+                      color: apiStatus === "online" ? "var(--color-success)" : "var(--color-error)",
+                    }}
+                  >
+                    {apiStatus === "online" ? "● Service Online" : apiStatus === "offline" ? "● Service Offline" : "Checking…"}
+                  </span>
+                </div>
+                <div
+                  className="rounded-lg border p-3.5"
+                  style={{ backgroundColor: "var(--color-background)", borderColor: "var(--color-border)" }}
+                >
+                  <p className="text-xs" style={{ color: "var(--color-text-secondary)" }}>Saved Papers</p>
+                  <p className="font-bold text-lg mt-0.5" style={{ color: "var(--color-text-primary)" }}>
+                    {paperHistory.length}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ── DASHBOARD TAB ─────────────────────────────────────────────── */}
+          {activeTab === "/" && (
+            <>
           {/* Upload zone */}
           <UploadZone
             onFileSelected={handleFileUpload}
+            onArxivSubmit={handleArxivImport}
             uploadState={uploadState}
             onReset={handleReset}
           />
+
+          {/* Recent papers shown below upload when idle */}
+          {uploadState === "idle" && paperHistory.length > 0 && (
+            <div className="space-y-3 pt-2">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold" style={{ color: "var(--color-text-primary)" }}>
+                  Recent Papers
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => navigate("/history")}
+                  className="text-xs cursor-pointer hover:underline"
+                  style={{ color: "var(--color-accent)" }}
+                >
+                  View all
+                </button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {paperHistory.slice(0, 4).map((p) => (
+                  <div
+                    key={p.id}
+                    className="rounded-xl border p-4 flex items-center justify-between gap-3"
+                    style={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-border)" }}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate" style={{ color: "var(--color-text-primary)" }}>
+                        {p.title_guess || p.filename}
+                      </p>
+                      <p className="text-xs mt-0.5" style={{ color: "var(--color-text-secondary)" }}>
+                        {p.page_count ?? "?"} pages · {p.status}
+                      </p>
+                    </div>
+                    {p.status === "ready" && (
+                      <button
+                        type="button"
+                        onClick={() => openSavedPaper(p.id, "/chat")}
+                        className="text-xs px-3 py-1.5 rounded-lg font-medium flex-shrink-0 cursor-pointer hover:bg-white/5"
+                        style={{ backgroundColor: "var(--color-accent-soft)", color: "var(--color-accent)" }}
+                      >
+                        Chat
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
  
           {/* Upload error */}
           {uploadState === "error" && (
             <div
               className="rounded-xl border p-4 animate-fade-in-up"
-              style={{ backgroundColor: "#ef444415", borderColor: "#ef444440" }}
+              style={{ backgroundColor: "var(--color-error-soft)", borderColor: "var(--color-error-border)" }}
             >
-              <p className="text-sm font-medium" style={{ color: "#ef4444" }}>
-                ⚠ Upload Error
+              <p className="text-sm font-medium" style={{ color: "var(--color-error)" }}>
+                Upload Error
               </p>
-              <p className="text-sm mt-1" style={{ color: "#94a3b8" }}>
+              <p className="text-sm mt-1" style={{ color: "var(--color-text-secondary)" }}>
                 {errorMsg}
               </p>
             </div>
@@ -195,81 +645,44 @@ export default function Dashboard() {
               {/* Extracted text preview panel */}
               <div
                 className="rounded-xl border overflow-hidden"
-                style={{ backgroundColor: "#1e2130", borderColor: "#2a2d3e" }}
+                style={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-border)" }}
               >
                 <div
                   className="flex items-center justify-between px-5 py-3 border-b"
-                  style={{ borderColor: "#2a2d3e" }}
+                  style={{ borderColor: "var(--color-border)" }}
                 >
                   <div className="flex items-center gap-2">
                     <span
                       className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: "#10b981" }}
+                      style={{ backgroundColor: "var(--color-success)" }}
                     />
-                    <span className="text-sm font-medium" style={{ color: "#e2e8f0" }}>
+                    <span className="text-sm font-medium" style={{ color: "var(--color-text-primary)" }}>
                       Extracted Text Preview
                     </span>
                   </div>
-                  <span className="text-xs" style={{ color: "#94a3b8" }}>
+                  <span className="text-xs" style={{ color: "var(--color-text-secondary)" }}>
                     First 5,000 characters
                   </span>
                 </div>
- 
+
                 <pre
                   className="p-5 text-sm overflow-y-auto whitespace-pre-wrap leading-relaxed"
                   style={{
                     fontFamily: "'JetBrains Mono', 'Fira Code', 'Courier New', monospace",
-                    color: "#94a3b8",
-                    maxHeight: "420px",
+                    color: "var(--color-text-secondary)",
+                    maxHeight: "360px",
                   }}
                 >
                   {paperData.raw_text}
                 </pre>
               </div>
  
-              {/* Full text stats row */}
-              <div
-                className="rounded-xl border p-4"
-                style={{ backgroundColor: "#1e2130", borderColor: "#2a2d3e" }}
-              >
-                <p className="text-xs font-medium mb-1" style={{ color: "#94a3b8" }}>
-                  Full Extraction Summary
-                </p>
-                <p className="text-sm" style={{ color: "#e2e8f0" }}>
-                  Complete text stored in memory —{" "}
-                  {paperData.full_text?.length?.toLocaleString()} characters,{" "}
-                  {paperData.word_count?.toLocaleString()} words across{" "}
-                  {paperData.page_count} pages. Phase 2 will run TF-IDF keyword
-                  extraction on this corpus.
-                </p>
-              </div>
- 
-              {/* ════════════════════════════════════════════════════════════
-                  PHASE 2 PANELS — ML analysis results
-              ════════════════════════════════════════════════════════════ */}
- 
-              {/* Visual divider between the two phases */}
-              <div className="flex items-center gap-4 pt-2">
-                <div className="flex-1 border-t" style={{ borderColor: "#2a2d3e" }} />
-                <span
-                  className="text-xs font-semibold uppercase tracking-widest px-3 py-1 rounded-full"
-                  style={{
-                    color: "#6c63ff",
-                    backgroundColor: "#6c63ff15",
-                    border: "1px solid #6c63ff30",
-                  }}
-                >
-                  ML Analysis · Phase 2
-                </span>
-                <div className="flex-1 border-t" style={{ borderColor: "#2a2d3e" }} />
-              </div>
- 
               {/* Analysis loading indicator */}
               {analysisState === "loading" && (
-                <div className="flex items-center gap-3 px-1" style={{ color: "#94a3b8" }}>
+                <div className="flex items-center gap-3 px-1" style={{ color: "var(--color-text-secondary)" }}>
                   <div
                     className="w-5 h-5 rounded-full border-2 animate-spin flex-shrink-0"
-                    style={{ borderColor: "#6c63ff44", borderTopColor: "#6c63ff" }}
+                    style={{ borderColor: "var(--color-accent-border)", borderTopColor: "var(--color-accent)" }}
                   />
                   <span className="text-sm">Running TF-IDF analysis on extracted text…</span>
                 </div>
@@ -279,12 +692,12 @@ export default function Dashboard() {
               {analysisState === "error" && (
                 <div
                   className="rounded-xl border p-4"
-                  style={{ backgroundColor: "#ef444415", borderColor: "#ef444440" }}
+                  style={{ backgroundColor: "var(--color-error-soft)", borderColor: "var(--color-error-border)" }}
                 >
-                  <p className="text-sm font-medium" style={{ color: "#ef4444" }}>
-                    ⚠ Analysis Error
+                  <p className="text-sm font-medium" style={{ color: "var(--color-error)" }}>
+                    Analysis Error
                   </p>
-                  <p className="text-sm mt-1" style={{ color: "#94a3b8" }}>
+                  <p className="text-sm mt-1" style={{ color: "var(--color-text-secondary)" }}>
                     {analysisError}
                   </p>
                 </div>
@@ -306,29 +719,13 @@ export default function Dashboard() {
                   <KeywordsPanel keywords={analysisData.keywords} />
                   <SummaryPanel summary={analysisData.summary} />
 
-                  {/* ════════════════════════════════════════════════════════════
-                  PHASE 3 PANELS — RAG Chat Panel 
-              ════════════════════════════════════════════════════════════ */}
-                  <div className="flex items-center gap-4 pt-2">
-                    <div className="flex-1 border-t" style={{ borderColor: "#2a2d3e" }} />
-                    <span
-                      className="text-xs font-semibold uppercase tracking-widest px-3 py-1 rounded-full"
-                      style={{
-                        color: "#00d4aa",
-                        backgroundColor: "#00d4aa15",
-                        border: "1px solid #00d4aa30",
-                      }}
-                    >
-                      RAG · Phase 3
-                    </span>
-                    <div className="flex-1 border-t" style={{ borderColor: "#2a2d3e" }} />
-                  </div>
-
-                  {/* ChatPanel — only render when analysis is complete and we have the PDF file */}
-                  {analysisState === "success" && pdfFile && paperId && (
+                  {/* ChatPanel — ready as soon as background processing completes */}
+                  {analysisState === "success" && paperId && (
                     <ChatPanel
                       paperId={paperId}
                       pdfFile={pdfFile}
+                      token={token}
+                      alreadyIndexed={true}
                     />
                   )}
                  
@@ -336,6 +733,8 @@ export default function Dashboard() {
               )}
  
             </div>
+          )}
+            </>
           )}
         </div>
       </main>

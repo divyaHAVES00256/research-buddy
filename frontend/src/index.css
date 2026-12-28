@@ -2,17 +2,30 @@
 
 @import "tailwindcss";
 
-/* ─── CSS Custom Properties ──────────────────────────────────────────────── */
+/* ─── Theme Colour Variables ─────────────────────────────────────────────── */
 :root {
-  --color-background: #0f1117;
-  --color-sidebar: #1a1d27;
-  --color-surface: #1e2130;
-  --color-border: #2a2d3e;
-  --color-accent: #6c63ff;
-  --color-accent-hover: #5a52d5;
-  --color-accent-glow: #6c63ff40;
-  --color-text-primary: #e2e8f0;
-  --color-text-secondary: #94a3b8;
+  --color-background: #0B0F17;
+  --color-sidebar: #111723;
+  --color-surface: #171F2E;
+  --color-border: #263044;
+  --color-text-primary: #E8ECF4;
+  --color-text-secondary: #9AA6BD;
+  --color-accent: #818CF8;
+  --color-accent-soft: rgba(129, 140, 248, 0.14);
+  --color-accent-border: rgba(129, 140, 248, 0.32);
+  --color-button: #4F46E5;
+  --color-button-hover: #4338CA;
+  --color-button-text: #FFFFFF;
+  --color-success: #34D399;
+  --color-success-soft: rgba(52, 211, 153, 0.12);
+  --color-success-border: rgba(52, 211, 153, 0.30);
+  --color-warning: #FBBF24;
+  --color-warning-soft: rgba(251, 191, 36, 0.12);
+  --color-warning-border: rgba(251, 191, 36, 0.30);
+  --color-error: #F87171;
+  --color-error-soft: rgba(248, 113, 113, 0.12);
+  --color-error-border: rgba(248, 113, 113, 0.30);
+  --color-hover-surface: rgba(255, 255, 255, 0.04);
 }
 
 /* ─── Base Reset ─────────────────────────────────────────────────────────── */
@@ -35,33 +48,64 @@ html, body {
   height: 100%;
 }
 
-/* ─── Custom Scrollbar ───────────────────────────────────────────────────── */
+/* ─── Shared Interactive States ──────────────────────────────────────────── */
+.btn-primary {
+  background-color: var(--color-button);
+  color: var(--color-button-text);
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
 
-/* Thin scrollbar track */
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--color-button-hover);
+}
+
+.btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.input-surface {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-primary);
+  transition: border-color 0.15s ease;
+}
+
+.input-surface::placeholder {
+  color: var(--color-text-secondary);
+}
+
+.input-surface:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+.input-surface:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ─── Custom Scrollbar ───────────────────────────────────────────────────── */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
-/* The scrollbar track (background line) */
 ::-webkit-scrollbar-track {
   background: var(--color-surface);
   border-radius: 3px;
 }
 
-/* The scrollbar thumb (the draggable part) */
 ::-webkit-scrollbar-thumb {
   background: var(--color-border);
   border-radius: 3px;
   transition: background 0.2s ease;
 }
 
-/* Thumb hover — becomes the accent color to match the UI */
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-accent);
 }
 
-/* Firefox scrollbar */
 @supports (scrollbar-width: thin) {
   * {
     scrollbar-width: thin;
@@ -69,13 +113,12 @@ html, body {
   }
 }
 
-/* ─── Text Selection ─────────────────────────────────────────────────────── */
+/* ─── Text Selection & Focus Ring ────────────────────────────────────────── */
 ::selection {
-  background-color: var(--color-accent-glow);
+  background-color: var(--color-accent-soft);
   color: var(--color-text-primary);
 }
 
-/* ─── Focus Ring ─────────────────────────────────────────────────────────── */
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;

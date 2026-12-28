@@ -1,89 +1,70 @@
 // frontend/src/components/PaperCard.jsx
-// The metadata display card shown after a successful PDF upload
+// Displays uploaded paper metadata cleanly using theme CSS variables.
 
 export default function PaperCard({ filename, titleGuess, pageCount, wordCount }) {
-  // Format word count with thousands separator for readability
   const formattedWords = wordCount?.toLocaleString() ?? "—";
 
   return (
     <div
       className="rounded-xl border overflow-hidden"
-      style={{ backgroundColor: "#1e2130", borderColor: "#2a2d3e" }}
+      style={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-border)" }}
     >
-      {/* ── Card header ─────────────────────────────────────────────── */}
       <div
         className="px-5 py-4 border-b flex items-start justify-between gap-4"
-        style={{ borderColor: "#2a2d3e" }}
+        style={{ borderColor: "var(--color-border)" }}
       >
         <div className="flex items-start gap-3 min-w-0">
-          {/* Document icon tile */}
           <div
-            className="w-10 h-10 rounded-lg flex items-center justify-center text-xl flex-shrink-0 mt-0.5"
-            style={{ backgroundColor: "#6c63ff20" }}
+            className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5"
+            style={{ backgroundColor: "var(--color-accent-soft)", color: "var(--color-accent)" }}
           >
-            📑
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="w-5 h-5">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" strokeLinecap="round" strokeLinejoin="round" />
+              <polyline points="14 2 14 8 20 8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </div>
 
           <div className="min-w-0">
-            {/* Guessed title — truncated with ellipsis if too long */}
             <p
-              className="font-semibold text-sm leading-snug truncate"
-              style={{ color: "#e2e8f0", maxWidth: "480px" }}
-              title={titleGuess}   // Show full text on hover via native tooltip
+              className="font-semibold text-sm leading-snug"
+              style={{ color: "var(--color-text-primary)" }}
+              title={titleGuess}
             >
               {titleGuess || "Untitled Paper"}
             </p>
-            {/* Original filename */}
-            <p className="text-xs mt-1 truncate" style={{ color: "#94a3b8" }}>
+            <p className="text-xs mt-1 truncate" style={{ color: "var(--color-text-secondary)" }}>
               {filename}
             </p>
           </div>
         </div>
 
-        {/* Status badge */}
         <span
           className="flex-shrink-0 text-xs font-medium px-2.5 py-1 rounded-full"
-          style={{ backgroundColor: "#10b98115", color: "#10b981" }}
+          style={{ backgroundColor: "var(--color-success-soft)", color: "var(--color-success)" }}
         >
-          Extracted
+          Ready
         </span>
       </div>
 
-      {/* ── Stats row ───────────────────────────────────────────────── */}
-      <div className="grid grid-cols-3 divide-x" style={{ borderColor: "#2a2d3e" }}>
-        {/* Stat tile helper — defined inline to keep this file self-contained */}
+      <div className="grid grid-cols-3 divide-x" style={{ borderColor: "var(--color-border)" }}>
         {[
-          { label: "Pages", value: pageCount, icon: "📃" },
-          { label: "Words", value: formattedWords, icon: "✏️" },
-          { label: "Format", value: "PDF", icon: "📎" },
+          { label: "Pages", value: pageCount ?? "—" },
+          { label: "Words", value: formattedWords },
+          { label: "Format", value: "PDF" },
         ].map((stat) => (
           <div
             key={stat.label}
-            className="flex flex-col items-center justify-center gap-1 py-5"
-            style={{ borderColor: "#2a2d3e" }}
+            className="flex flex-col items-center justify-center gap-1 py-4"
+            style={{ borderColor: "var(--color-border)" }}
           >
-            <span className="text-lg">{stat.icon}</span>
-            <p
-              className="text-xl font-bold tabular-nums"
-              style={{ color: "#e2e8f0" }}
-            >
+            <p className="text-lg font-bold tabular-nums" style={{ color: "var(--color-text-primary)" }}>
               {stat.value}
             </p>
-            <p className="text-xs" style={{ color: "#94a3b8" }}>
+            <p className="text-xs" style={{ color: "var(--color-text-secondary)" }}>
               {stat.label}
             </p>
           </div>
         ))}
-      </div>
-
-      {/* ── footer ────────────────────────────────────── */}
-      <div
-        className="px-5 py-3 border-t flex items-center gap-2"
-        style={{ borderColor: "#2a2d3e", backgroundColor: "#ffffff04" }}
-      >
-        <span className="text-xs" style={{ color: "#4a5568" }}>
-          🔮 Phase 2 will add TF-IDF keywords, AI summary, and Q&A
-        </span>
       </div>
     </div>
   );
